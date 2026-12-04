@@ -102,6 +102,7 @@ jobs:
           done < changed.txt
 
           # Inject globals into changed HTML files only
+          rm -rf delta/scripts
           cp -r src/scripts delta/scripts
           cd delta
           node scripts/inject-global.js
