@@ -1,1895 +1,948 @@
 <!DOCTYPE html>
-
 <html lang="en" class="h-full">
-
 <head>
-
     <meta charset="UTF-8">
-
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Virtual File System Drive</title>
-
     <!-- Tailwind CSS CDN -->
-
     <script src="https://cdn.tailwindcss.com"></script>
-
     <script>
-
         tailwind.config = {
-
             theme: {
-
                 extend: {
-
                     colors: {
-
                         darkbg: '#121212',
-
                         cardbg: '#1e1e1e',
-
                         bordercol: '#2a2a2a',
-
                         textmuted: '#888888',
-
                         textlight: '#dddddd',
-
                         hoverwhite: '#ffffff',
-
                     }
-
                 }
-
             }
-
         }
-
     </script>
-
     <style>
-
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
-
         body {
-
             font-family: 'Inter', sans-serif;
-
         }
-
         /* Custom scrollbar for dark theme */
-
         ::-webkit-scrollbar {
-
             width: 6px;
-
             height: 6px;
-
         }
-
         ::-webkit-scrollbar-track {
-
             background: #121212;
-
         }
-
         ::-webkit-scrollbar-thumb {
-
             background: #2a2a2a;
-
             border-radius: 3px;
-
         }
-
         ::-webkit-scrollbar-thumb:hover {
-
             background: #3a3a3a;
-
         }
-
     </style>
-
 </head>
-
 <body class="h-full bg-darkbg text-textlight flex flex-col antialiased selection:bg-neutral-800 selection:text-white">
 
-
-
     <!-- Top Navigation / Header -->
-
     <header class="border-b border-bordercol px-6 py-4 flex items-center justify-between bg-cardbg/50 backdrop-blur-sm select-none">
-
         <div class="flex items-center space-x-3">
-
             <h1 class="text-sm font-medium tracking-wide text-textlight uppercase">vfsdrive</h1>
-
             <span class="text-xs text-textmuted border border-bordercol px-2 py-0.5 rounded">Memory Storage</span>
-
         </div>
-
         <div class="flex items-center space-x-4 text-xs">
-
             <span id="storage-stats" class="text-textmuted">0 files stored (0 KB)</span>
-
             <input type="file" id="htsav-input" accept=".htsav" class="hidden">
-
             <button onclick="document.getElementById('htsav-input').click()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 cursor-pointer">Load .htsav</button>
-
             <button onclick="app.saveHtsav()" class="text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2.5 py-1 rounded transition-colors duration-150 cursor-pointer">Save .htsav</button>
-
             <button onclick="app.clearStorage()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 no-underline cursor-pointer">Clear All</button>
-
         </div>
-
     </header>
 
-
-
     <!-- Main Workspace -->
-
     <main class="flex-1 flex overflow-hidden">
-
         
-
         <!-- Left Sidebar: File Upload & Actions -->
-
         <aside class="w-80 border-r border-bordercol bg-cardbg/20 p-6 flex flex-col space-y-6 overflow-y-auto">
-
             <div>
-
                 <h2 class="text-xs font-semibold uppercase tracking-wider text-textmuted mb-3">Upload Files</h2>
-
                 <!-- Drop zone / File input container -->
-
                 <div id="drop-zone" class="border border-dashed border-bordercol hover:border-textmuted transition-colors rounded p-6 text-center cursor-pointer flex flex-col items-center justify-center space-y-2 bg-darkbg/40">
-
                     <input type="file" id="file-input" multiple class="hidden">
-
                     <span class="text-xs text-textmuted">Drag & drop files here or</span>
-
                     <button type="button" onclick="document.getElementById('file-input').click()" class="text-xs text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-3 py-1.5 rounded transition-colors duration-150 cursor-pointer">Browse Files</button>
-
                 </div>
-
             </div>
-
-
 
             <!-- Quick Creator (Create blank file) -->
-
             <div>
-
                 <h2 class="text-xs font-semibold uppercase tracking-wider text-textmuted mb-3">New Virtual File</h2>
-
                 <div class="space-y-2">
-
                     <input type="text" id="new-filename" placeholder="filename.html" class="w-full bg-darkbg border border-bordercol rounded px-3 py-1.5 text-xs text-textlight placeholder-textmuted focus:outline-none focus:border-textmuted">
-
                     <button onclick="app.createNewFile()" class="w-full text-xs text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted py-1.5 rounded transition-colors duration-150 bg-darkbg/40 cursor-pointer">Create File</button>
-
                 </div>
-
             </div>
-
-
 
             <!-- Helper notes -->
-
             <div class="mt-auto border-t border-bordercol pt-4 text-[11px] text-textmuted space-y-2">
-
                 <p>Virtual File System stores files entirely in client memory (Blob URLs & Map).</p>
-
                 <p>Select any HTML file from the file explorer to view its code or launch it in a sandbox window (Ctrl+S to save).</p>
-
             </div>
-
         </aside>
 
-
-
         <!-- Center / Right: File Manager Table & Preview/Editor Area -->
-
         <section class="flex-1 flex flex-col overflow-hidden bg-darkbg">
-
             
-
             <!-- File Explorer Toolbar -->
-
             <div class="border-b border-bordercol px-6 py-3 flex items-center justify-between bg-cardbg/10">
-
                 <div class="flex items-center space-x-2 text-xs">
-
                     <span class="text-textmuted uppercase tracking-wider">Explorer</span>
-
                     <span id="file-count-badge" class="text-textmuted"></span>
-
                 </div>
-
                 <div class="flex items-center space-x-3 text-xs">
-
                     <button onclick="app.downloadSelected()" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Download</button>
-
                     <button onclick="app.deleteSelected()" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Delete</button>
-
                 </div>
-
             </div>
-
-
 
             <!-- Split Panel: File Table on top/left, Viewer/Editor on bottom/right -->
-
             <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
-
                 
-
                 <!-- File List Table -->
-
                 <div class="flex-1 overflow-y-auto border-b lg:border-b-0 lg:border-r border-bordercol">
-
                     <table class="w-full text-left border-collapse text-xs">
-
                         <thead>
-
                             <tr class="border-b border-bordercol text-textmuted bg-cardbg/30 select-none">
-
                                 <th class="p-3 font-medium w-10 text-center">
-
                                     <input type="checkbox" id="select-all" onclick="app.toggleSelectAll(this)" class="accent-neutral-700 cursor-pointer">
-
                                 </th>
-
                                 <th class="p-3 font-medium">Name</th>
-
                                 <th class="p-3 font-medium">Type</th>
-
                                 <th class="p-3 font-medium">Size</th>
-
                                 <th class="p-3 font-medium text-right">Actions</th>
-
                             </tr>
-
                         </thead>
-
                         <tbody id="file-table-body" class="divide-y divide-bordercol/50">
-
                             <!-- Injected rows via JS -->
-
                         </tbody>
-
                     </table>
-
                     <div id="empty-state" class="hidden flex flex-col items-center justify-center p-12 text-center text-xs text-textmuted">
-
                         <p>No files uploaded yet.</p>
-
                         <p class="mt-1">Upload files or create a new one to begin.</p>
-
                     </div>
-
                 </div>
-
-
 
                 <!-- File Inspector / Editor Panel -->
-
                 <div class="w-full lg:w-[45%] flex flex-col bg-cardbg/10 overflow-hidden">
-
                     <div class="border-b border-bordercol px-4 py-3 flex items-center justify-between bg-cardbg/20">
-
                         <span id="inspector-title" class="text-xs font-medium text-textmuted truncate">No file selected</span>
-
                         <div class="flex items-center space-x-3 text-xs">
-
                             <span id="save-status" class="hidden text-emerald-400 transition-opacity duration-200 select-none">Saved</span>
-
                             <button id="btn-save" onclick="app.saveCurrentFile()" class="hidden text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Save Changes</button>
-
                             <button id="btn-launch" onclick="app.launchSelected()" class="hidden text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2.5 py-1 rounded transition-colors cursor-pointer">Launch in about:blank</button>
-
                         </div>
-
                     </div>
-
                     <div class="flex-1 flex flex-col overflow-hidden p-4">
-
                         <textarea id="file-editor" placeholder="Select a file to inspect or edit its contents..." class="w-full flex-1 bg-darkbg border border-bordercol rounded p-3 text-xs text-textlight font-mono resize-none focus:outline-none focus:border-textmuted placeholder-textmuted" spellcheck="false"></textarea>
-
                     </div>
-
                 </div>
 
-
-
             </div>
-
         </section>
-
     </main>
 
-
-
     <!-- Message Modal Notification Overlay -->
-
     <div id="modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center z-50">
-
         <div class="bg-cardbg border border-bordercol rounded p-6 max-w-sm w-full mx-4 shadow-xl text-xs space-y-4">
-
             <p id="modal-message" class="text-textlight leading-relaxed"></p>
-
             <div class="flex justify-end space-x-2">
-
                 <button onclick="app.closeModal()" class="border border-bordercol hover:border-textmuted px-3 py-1.5 rounded text-textlight hover:text-hoverwhite transition-colors cursor-pointer">OK</button>
-
             </div>
-
         </div>
-
     </div>
 
-
-
     <!-- Application Script -->
-
     <script>
-
         class VirtualFileSystemDrive {
-
             constructor() {
-
                 // In-memory file store: Map<filename, { name, size, type, content, blobUrl, lastModified }>
-
                 this.files = new Map();
-
                 this.selectedFilename = null;
-
                 this.saveStatusTimer = null;
-
                 this.initListeners();
-
             }
-
-
 
             initListeners() {
-
                 const dropZone = document.getElementById('drop-zone');
-
                 const fileInput = document.getElementById('file-input');
 
-
-
                 // Drag and drop event wiring
-
                 ['dragenter', 'dragover'].forEach(eventName => {
-
                     dropZone.addEventListener(eventName, (e) => {
-
                         e.preventDefault();
-
                         e.stopPropagation();
-
                         dropZone.classList.add('border-textmuted', 'bg-darkbg/80');
-
                     }, false);
-
                 });
-
-
 
                 ['dragleave', 'drop'].forEach(eventName => {
-
                     dropZone.addEventListener(eventName, (e) => {
-
                         e.preventDefault();
-
                         e.stopPropagation();
-
                         dropZone.classList.remove('border-textmuted', 'bg-darkbg/80');
-
                     }, false);
-
                 });
-
-
 
                 dropZone.addEventListener('drop', (e) => {
-
                     const dt = e.dataTransfer;
-
                     const items = dt.items;
-
                     if (items) {
-
                         for (let i = 0; i < items.length; i++) {
-
                             const item = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
-
                             if (item) {
-
                                 this.traverseFileTree(item, '');
-
                             } else {
-
                                 const file = dt.files[i];
-
                                 if (file) this.addFileObject(file, file.name);
-
                             }
-
                         }
-
                     } else {
-
                         const files = dt.files;
-
                         for (let i = 0; i < files.length; i++) {
-
                             this.addFileObject(files[i], files[i].name);
-
                         }
-
                     }
-
                 });
-
-
 
                 fileInput.addEventListener('change', (e) => {
-
                     const files = e.target.files;
-
                     for (let i = 0; i < files.length; i++) {
-
                         this.addFileObject(files[i], files[i].name);
-
                     }
-
                     fileInput.value = '';
-
                 });
-
                 const htsavInput = document.getElementById('htsav-input');
-
                 if (htsavInput) {
-
                     htsavInput.addEventListener('change', (e) => {
-
                         const file = e.target.files && e.target.files[0];
-
                         if (file) this.loadHtsavFile(file);
-
                         htsavInput.value = '';
-
                     });
-
                 }
-
-
 
                 // Detect edits in editor
-
                 document.getElementById('file-editor').addEventListener('input', () => {
-
                     if (this.selectedFilename && this.files.has(this.selectedFilename)) {
-
                         document.getElementById('btn-save').classList.remove('hidden');
-
                         document.getElementById('save-status').classList.add('hidden');
-
                     }
-
                 });
-
-
 
                 // Ctrl+S / Cmd+S shortcut to save current file
-
                 document.addEventListener('keydown', (e) => {
-
                     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-
                         if (this.selectedFilename && this.files.has(this.selectedFilename)) {
-
                             e.preventDefault();
-
                             this.saveCurrentFile();
-
                         }
-
                     }
-
                 });
-
             }
-
-
 
             // Recursive traversal for dropped folders
-
             traverseFileTree(item, path) {
-
                 if (item.isFile) {
-
                     item.file((file) => {
-
                         const fullPath = path ? `${path}/${file.name}` : file.name;
-
                         this.addFileObject(file, fullPath);
-
                     });
-
                 } else if (item.isDirectory) {
-
                     const dirReader = item.createReader();
-
                     dirReader.readEntries((entries) => {
-
                         for (let i = 0; i < entries.length; i++) {
-
                             const nextPath = path ? `${path}/${item.name}` : item.name;
-
                             this.traverseFileTree(entries[i], nextPath);
-
                         }
-
                     });
-
                 }
-
             }
-
-
 
             // Read uploaded File and save into memory
-
             addFileObject(file, virtualPath) {
-
                 if (file.name.toLowerCase().endsWith('.htsav')) {
-
                     this.loadHtsavFile(file);
-
                     return;
-
                 }
-
                 const reader = new FileReader();
-
                 const isText = this.isTextFile(file.name, file.type);
 
-
-
                 reader.onload = (e) => {
-
                     const content = e.target.result;
-
                     const blob = new Blob([file], { type: file.type || 'application/octet-stream' });
-
                     
-
                     // Revoke previous blob URL if overwriting
-
                     if (this.files.has(virtualPath)) {
-
                         URL.revokeObjectURL(this.files.get(virtualPath).blobUrl);
-
                     }
-
-
 
                     const fileRecord = {
-
                         name: virtualPath,
-
                         size: file.size,
-
                         type: file.type || this.inferMimeType(file.name),
-
                         content: content,
-
                         isText: isText,
-
                         blobUrl: URL.createObjectURL(blob),
-
                         lastModified: Date.now()
-
                     };
 
-
-
                     this.files.set(virtualPath, fileRecord);
-
                     this.renderFileList();
-
                     this.updateStats();
 
-
-
                     if (!this.selectedFilename) {
-
                         this.selectFile(virtualPath);
-
                     }
-
                 };
 
-
-
                 if (isText) {
-
                     reader.readAsText(file);
-
                 } else {
-
                     reader.readAsDataURL(file);
-
                 }
-
             }
-
-
 
             createNewFile() {
-
                 const input = document.getElementById('new-filename');
-
                 let filename = input.value.trim();
-
                 if (!filename) {
-
                     this.showModal('Please enter a valid filename (e.g., index.html).');
-
                     return;
-
                 }
-
                 if (!filename.includes('.')) {
-
                     filename += '.html';
-
                 }
-
-
 
                 const defaultContent = filename.endsWith('.html')
-
                     ? `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>${filename}</title>\n</head>\n<body>\n  <h1>Hello from ${filename}</h1>\n</body>\n</html>`
-
                     : '';
 
-
-
                 const mimeType = this.inferMimeType(filename);
-
                 const blob = new Blob([defaultContent], { type: mimeType });
 
-
-
                 if (this.files.has(filename)) {
-
                     URL.revokeObjectURL(this.files.get(filename).blobUrl);
-
                 }
-
-
 
                 this.files.set(filename, {
-
                     name: filename,
-
                     size: new Blob([defaultContent]).size,
-
                     type: mimeType,
-
                     content: defaultContent,
-
                     isText: true,
-
                     blobUrl: URL.createObjectURL(blob),
-
                     lastModified: Date.now()
-
                 });
 
-
-
                 input.value = '';
-
                 this.renderFileList();
-
                 this.updateStats();
-
                 this.selectFile(filename);
-
             }
-
-
 
             selectFile(filename) {
-
                 if (!this.files.has(filename)) return;
-
                 this.selectedFilename = filename;
-
                 const record = this.files.get(filename);
-
-
 
                 const titleEl = document.getElementById('inspector-title');
-
                 const editorEl = document.getElementById('file-editor');
-
                 const launchBtn = document.getElementById('btn-launch');
-
                 const saveBtn = document.getElementById('btn-save');
-
                 const saveStatus = document.getElementById('save-status');
-
-
 
                 saveBtn.classList.add('hidden');
-
                 saveStatus.classList.add('hidden');
-
                 titleEl.textContent = filename;
 
-
-
                 if (record.isText) {
-
                     editorEl.value = record.content;
-
                     editorEl.disabled = false;
-
                 } else {
-
                     editorEl.value = `[Binary / Media File: ${record.type}]\nSize: ${this.formatBytes(record.size)}\nData URL Preview:\n${record.content.substring(0, 120)}...`;
-
                     editorEl.disabled = true;
-
                 }
-
-
 
                 if (filename.toLowerCase().endsWith('.html') || record.type.includes('html')) {
-
                     launchBtn.classList.remove('hidden');
-
                 } else {
-
                     launchBtn.classList.add('hidden');
-
                 }
 
-
-
                 this.renderFileList();
-
             }
-
-
 
             saveCurrentFile() {
-
                 if (!this.selectedFilename || !this.files.has(this.selectedFilename)) return;
-
                 const record = this.files.get(this.selectedFilename);
-
                 if (!record.isText) return;
 
-
-
                 const newContent = document.getElementById('file-editor').value;
-
                 URL.revokeObjectURL(record.blobUrl);
 
-
-
                 const blob = new Blob([newContent], { type: record.type });
-
                 record.content = newContent;
-
                 record.size = blob.size;
-
                 record.blobUrl = URL.createObjectURL(blob);
-
                 record.lastModified = Date.now();
 
-
-
                 document.getElementById('btn-save').classList.add('hidden');
-
                 this.renderFileList();
-
                 this.updateStats();
 
-
-
                 // Show subtle inline "Saved" status instead of blocking modal
-
                 const saveStatus = document.getElementById('save-status');
-
                 saveStatus.classList.remove('hidden');
-
                 clearTimeout(this.saveStatusTimer);
-
                 this.saveStatusTimer = setTimeout(() => {
-
                     saveStatus.classList.add('hidden');
-
                 }, 2000);
-
             }
-
-
 
             launchSelected() {
-
                 if (!this.selectedFilename || !this.files.has(this.selectedFilename)) return;
-
                 this.openVirtualWindow(this.selectedFilename);
-
             }
 
-
-
             // Opens the HTML file in an about:blank window with full virtual file resolution & VFS bridge
-
             openVirtualWindow(filename) {
-
                 const record = this.files.get(filename);
-
                 if (!record) return;
 
-
-
                 const win = window.open('about:blank', '_blank');
-
                 if (!win) {
-
                     this.showModal('Popup blocked! Please allow popups for this page to open HTML files in about:blank.');
-
                     return;
-
                 }
-
-
 
                 const baseDir = filename.includes('/') ? filename.substring(0, filename.lastIndexOf('/')) : '';
 
-
-
                 const resolveVirtualPath = (rawPath) => {
-
                     if (!rawPath) return rawPath;
-
                     const cleanPath = rawPath.split('?')[0].split('#')[0].trim();
-
                     if (/^(https?:|data:|blob:|mailto:|tel:|#|javascript:)/i.test(cleanPath)) return null;
 
-
-
                     const normalizedInput = cleanPath.replace(/^\.?\//, '');
-
                     if (this.files.has(normalizedInput)) return normalizedInput;
 
-
-
                     if (baseDir) {
-
                         const parts = baseDir.split('/');
-
                         const relParts = cleanPath.split('/');
-
                         for (const p of relParts) {
-
                             if (p === '.' || p === '') continue;
-
                             if (p === '..') parts.pop();
-
                             else parts.push(p);
-
                         }
-
                         const joined = parts.join('/');
-
                         if (this.files.has(joined)) return joined;
-
                     }
-
-
 
                     for (const key of this.files.keys()) {
-
                         if (key.endsWith('/' + normalizedInput) || key === normalizedInput) {
-
                             return key;
-
                         }
-
                     }
-
                     return null;
-
                 };
-
-
 
                 const findFileRecord = (rawPath) => {
-
                     const resolved = resolveVirtualPath(rawPath);
-
                     return resolved ? this.files.get(resolved) : null;
-
                 };
-
-
 
                 let processedHtml = record.content;
 
-
-
                 // 1. Inline local <link rel="stylesheet" href="...">
-
                 const linkTagRe = new RegExp('<link([^>]*?)href=["\']([^"\']+)["\']([^>]*?)>', 'gi');
-
                 processedHtml = processedHtml.replace(linkTagRe, (match, before, href, after) => {
-
                     const isStylesheet = /rel=["']stylesheet["']/i.test(before + after) || href.toLowerCase().endsWith('.css');
-
                     const rec = findFileRecord(href);
-
                     if (rec && isStylesheet && rec.isText) {
-
                         return `<style data-vfs-src="${rec.name}">\n${rec.content}\n</style>`;
-
                     } else if (rec) {
-
                         return `<link${before}href="${rec.content}"${after}>`;
-
                     }
-
                     return match;
-
                 });
-
-
 
                 // 2. Inline local <script src="..."> synchronously without literal closing tags in source
-
                 const openScriptTag = '<' + 'script';
-
                 const closeScriptTag = '<' + '/script>';
-
                 const scriptSrcRe = new RegExp(openScriptTag + '([^>]*?)src=["\']([^"\']+)["\']([^>]*?)>\\s*' + closeScriptTag, 'gi');
-
                 processedHtml = processedHtml.replace(scriptSrcRe, (match, before, src, after) => {
-
                     const rec = findFileRecord(src);
-
                     if (rec && rec.isText) {
-
                         const safeJs = rec.content.split(closeScriptTag).join('<\\/script>');
-
                         return `${openScriptTag}${before}${after} data-vfs-src="${rec.name}">\n${safeJs}\n${closeScriptTag}`;
-
                     } else if (rec) {
-
                         return `${openScriptTag}${before}src="${rec.content}"${after}>${closeScriptTag}`;
-
                     }
-
                     return match;
-
                 });
-
-
 
                 // 3. Rewrite static src / href / poster attributes pointing to local virtual files
-
                 const assetAttrRe = /\b(src|href|poster)=["']([^"']+)["']/gi;
-
                 processedHtml = processedHtml.replace(assetAttrRe, (match, attr, val) => {
-
                     const rec = findFileRecord(val);
-
                     if (!rec) return match;
-
                     if (rec.isText) {
-
                         const dataUri = `data:${rec.type};charset=utf-8,${encodeURIComponent(rec.content)}`;
-
                         return `${attr}="${dataUri}"`;
-
                     } else {
-
                         return `${attr}="${rec.content}"`;
-
                     }
-
                 });
-
-
 
                 // 4. Build VFS Bridge so launched HTML can access all stored files via window.VFS, fetch(), XHR, and Image
-
                 const vfsSnapshot = {};
-
                 for (const [key, val] of this.files.entries()) {
-
                     vfsSnapshot[key] = {
-
                         name: val.name,
-
                         type: val.type,
-
                         size: val.size,
-
                         isText: val.isText,
-
                         content: val.content
-
                     };
-
                 }
-
-
 
                 const serializedVfs = JSON.stringify(vfsSnapshot).split(closeScriptTag).join('<\\/script>');
-
                 const serializedBaseDir = JSON.stringify(baseDir);
 
-
-
                 const vfsBridgeLines = [
-
                     openScriptTag + '>',
-
                     '(function() {',
-
                     '  const __VFS_FILES__ = ' + serializedVfs + ';',
-
                     '  const __VFS_BASE__ = ' + serializedBaseDir + ';',
-
                     '  function resolveVfsKey(rawPath) {',
-
                     '    if (!rawPath || typeof rawPath !== "string") return null;',
-
                     '    const clean = rawPath.split("?")[0].split("#")[0].trim();',
-
                     '    if (/^(https?:|data:|blob:|mailto:|tel:|#|javascript:)/i.test(clean)) return null;',
-
                     '    const norm = clean.replace(/^\\.?\\//, "");',
-
                     '    if (__VFS_FILES__[norm]) return norm;',
-
                     '    if (__VFS_BASE__) {',
-
                     '      const parts = __VFS_BASE__.split("/");',
-
                     '      for (const p of clean.split("/")) {',
-
                     '        if (p === "." || p === "") continue;',
-
                     '        if (p === "..") parts.pop(); else parts.push(p);',
-
                     '      }',
-
                     '      const joined = parts.join("/");',
-
                     '      if (__VFS_FILES__[joined]) return joined;',
-
                     '    }',
-
                     '    for (const k of Object.keys(__VFS_FILES__)) {',
-
                     '      if (k.endsWith("/" + norm) || k === norm) return k;',
-
                     '    }',
-
                     '    return null;',
-
                     '  }',
-
                     '  function getAssetUrl(rawPath) {',
-
                     '    const key = resolveVfsKey(rawPath);',
-
                     '    if (!key) return null;',
-
                     '    const rec = __VFS_FILES__[key];',
-
                     '    if (!rec.isText) return rec.content;',
-
                     '    return "data:" + rec.type + ";charset=utf-8," + encodeURIComponent(rec.content);',
-
                     '  }',
-
                     '  window.VFS = {',
-
                     '    listFiles: () => Object.keys(__VFS_FILES__),',
-
                     '    exists: (path) => !!resolveVfsKey(path),',
-
                     '    readFile: (path) => { const k = resolveVfsKey(path); return k ? __VFS_FILES__[k].content : null; },',
-
                     '    getFileUrl: (path) => getAssetUrl(path),',
-
                     '    getMetadata: (path) => { const k = resolveVfsKey(path); if (!k) return null; const { name, type, size, isText } = __VFS_FILES__[k]; return { name, type, size, isText }; }',
-
                     '  };',
-
                     '  const origFetch = window.fetch;',
-
                     '  window.fetch = function(input, init) {',
-
                     '    const url = typeof input === "string" ? input : (input && input.url);',
-
                     '    const key = resolveVfsKey(url);',
-
                     '    if (key) {',
-
                     '      const rec = __VFS_FILES__[key];',
-
                     '      if (rec.isText) {',
-
                     '        return Promise.resolve(new Response(rec.content, { status: 200, headers: { "Content-Type": rec.type } }));',
-
                     '      } else {',
-
                     '        return origFetch(rec.content);',
-
                     '      }',
-
                     '    }',
-
                     '    return origFetch.apply(this, arguments);',
-
                     '  };',
-
                     '  const origSetAttr = Element.prototype.setAttribute;',
-
                     '  Element.prototype.setAttribute = function(name, value) {',
-
                     '    if ((name === "src" || name === "href") && typeof value === "string") {',
-
                     '      const mapped = getAssetUrl(value);',
-
                     '      if (mapped) value = mapped;',
-
                     '    }',
-
                     '    return origSetAttr.call(this, name, value);',
-
                     '  };',
-
                     '  const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");',
-
                     '  if (imgDesc && imgDesc.set) {',
-
                     '    Object.defineProperty(HTMLImageElement.prototype, "src", {',
-
                     '      get: imgDesc.get,',
-
                     '      set: function(v) { const m = getAssetUrl(v); imgDesc.set.call(this, m || v); }',
-
                     '    });',
-
                     '  }',
-
                     '})();',
-
                     closeScriptTag
-
                 ].join('\n');
 
-
-
                 // Inject VFS bridge into <head> or top of document
-
                 if (/<head[^>]*>/i.test(processedHtml)) {
-
                     processedHtml = processedHtml.replace(/(<head[^>]*>)/i, `$1\n${vfsBridgeLines}`);
-
                 } else {
-
                     processedHtml = `${vfsBridgeLines}\n${processedHtml}`;
-
                 }
-
-
 
                 win.document.open();
-
                 win.document.write(processedHtml);
-
                 win.document.close();
-
             }
-
-
 
             renderFileList() {
-
                 const tbody = document.getElementById('file-table-body');
-
                 const emptyState = document.getElementById('empty-state');
-
                 const badge = document.getElementById('file-count-badge');
 
-
-
                 tbody.innerHTML = '';
-
                 badge.textContent = `(${this.files.size})`;
 
-
-
                 if (this.files.size === 0) {
-
                     emptyState.classList.remove('hidden');
-
                     return;
-
                 }
-
                 emptyState.classList.add('hidden');
 
-
-
                 for (const [filename, record] of this.files.entries()) {
-
                     const tr = document.createElement('tr');
-
                     const isSelected = this.selectedFilename === filename;
-
                     const isHtml = filename.toLowerCase().endsWith('.html') || record.type.includes('html');
 
-
-
                     tr.className = `transition-colors cursor-pointer ${isSelected ? 'bg-cardbg/70 text-hoverwhite' : 'hover:bg-cardbg/30 text-textlight'}`;
-
                     tr.onclick = (e) => {
-
                         if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') {
-
                             this.selectFile(filename);
-
                         }
-
                     };
 
-
-
                     tr.innerHTML = `
-
                         <td class="p-3 text-center">
-
                             <input type="checkbox" data-filename="${this.escapeHtml(filename)}" class="file-checkbox accent-neutral-700 cursor-pointer">
-
                         </td>
-
                         <td class="p-3 font-medium truncate max-w-[200px]" title="${this.escapeHtml(filename)}">${this.escapeHtml(filename)}</td>
-
                         <td class="p-3 text-textmuted truncate max-w-[120px]">${this.escapeHtml(record.type)}</td>
-
                         <td class="p-3 text-textmuted whitespace-nowrap">${this.formatBytes(record.size)}</td>
-
                         <td class="p-3 text-right space-x-2 whitespace-nowrap">
-
                             ${isHtml ? `<button onclick="app.openVirtualWindow('${this.escapeJs(filename)}')" class="text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2 py-0.5 rounded transition-colors cursor-pointer">Run</button>` : ''}
-
                             <button onclick="app.deleteFile('${this.escapeJs(filename)}')" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Delete</button>
-
                         </td>
-
                     `;
-
                     tbody.appendChild(tr);
-
                 }
-
             }
-
-
 
             toggleSelectAll(masterCheckbox) {
-
                 const checkboxes = document.querySelectorAll('.file-checkbox');
-
                 checkboxes.forEach(cb => cb.checked = masterCheckbox.checked);
-
             }
-
-
 
             getCheckedFilenames() {
-
                 const checked = [];
-
                 document.querySelectorAll('.file-checkbox:checked').forEach(cb => {
-
                     checked.push(cb.getAttribute('data-filename'));
-
                 });
-
                 return checked;
-
             }
-
-
 
             downloadSelected() {
-
                 const checked = this.getCheckedFilenames();
-
                 const targets = checked.length > 0 ? checked : (this.selectedFilename ? [this.selectedFilename] : []);
-
                 if (targets.length === 0) {
-
                     this.showModal('Select at least one file to download.');
-
                     return;
-
                 }
-
-
 
                 targets.forEach(name => {
-
                     const rec = this.files.get(name);
-
                     if (!rec) return;
-
                     const a = document.createElement('a');
-
                     a.href = rec.blobUrl;
-
                     a.download = name.split('/').pop();
-
                     document.body.appendChild(a);
-
                     a.click();
-
                     document.body.removeChild(a);
-
                 });
-
             }
-
-
 
             deleteSelected() {
-
                 const checked = this.getCheckedFilenames();
-
                 if (checked.length === 0) {
-
                     this.showModal('Check the boxes next to the files you want to delete.');
-
                     return;
-
                 }
-
                 checked.forEach(name => this.deleteFile(name, true));
-
                 document.getElementById('select-all').checked = false;
-
                 this.renderFileList();
-
                 this.updateStats();
-
             }
-
-
 
             deleteFile(filename, batch = false) {
-
                 if (!this.files.has(filename)) return;
-
                 const rec = this.files.get(filename);
-
                 URL.revokeObjectURL(rec.blobUrl);
-
                 this.files.delete(filename);
 
-
-
                 if (this.selectedFilename === filename) {
-
                     this.selectedFilename = null;
-
                     document.getElementById('inspector-title').textContent = 'No file selected';
-
                     document.getElementById('file-editor').value = '';
-
                     document.getElementById('btn-save').classList.add('hidden');
-
                     document.getElementById('save-status').classList.add('hidden');
-
                     document.getElementById('btn-launch').classList.add('hidden');
-
                 }
-
-
 
                 if (!batch) {
-
                     this.renderFileList();
-
                     this.updateStats();
-
                 }
-
             }
-
-
 
             async getHtsavCryptoKey() {
-
                 const rawKey = new Uint8Array([
-
                     0x48, 0x54, 0x53, 0x41, 0x56, 0x9c, 0x31, 0xe7,
-
                     0x7a, 0x14, 0xd8, 0x52, 0x0f, 0x8b, 0x63, 0xc9,
-
                     0x2e, 0xa4, 0x55, 0x19, 0xf0, 0x6d, 0x82, 0x3b,
-
                     0x71, 0xc4, 0x0a, 0x95, 0xe2, 0x47, 0x68, 0xbd
-
                 ]);
-
                 return window.crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-
             }
-
             xorStreamTransform(bytes, nonce) {
-
                 const out = new Uint8Array(bytes.length);
-
                 let s = 0x9e3779b9;
-
                 for (let i = 0; i < nonce.length; i++) {
-
                     s = (Math.imul(s ^ nonce[i], 0x85ebca6b) >>> 0);
-
                 }
-
                 for (let i = 0; i < bytes.length; i++) {
-
                     s ^= s << 13;
-
                     s ^= s >>> 17;
-
                     s ^= s << 5;
-
                     out[i] = bytes[i] ^ ((s >>> ((i & 3) * 8)) & 0xff);
-
                 }
-
                 return out;
-
             }
-
             async encodeHtsavPayload(plainBytes) {
-
                 const nonce = new Uint8Array(12);
-
                 window.crypto.getRandomValues(nonce);
-
                 if (window.crypto && window.crypto.subtle) {
-
                     const key = await this.getHtsavCryptoKey();
-
                     const cipherBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plainBytes);
-
                     const cipherBytes = new Uint8Array(cipherBuf);
-
                     const out = new Uint8Array(8 + 12 + cipherBytes.length);
-
                     out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x01, 0x00, 0x00], 0);
-
                     out.set(nonce, 8);
-
                     out.set(cipherBytes, 20);
-
                     return out;
-
                 }
-
                 const obfuscated = this.xorStreamTransform(plainBytes, nonce);
-
                 const out = new Uint8Array(8 + 12 + obfuscated.length);
-
                 out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x02, 0x00, 0x00], 0);
-
                 out.set(nonce, 8);
-
                 out.set(obfuscated, 20);
-
                 return out;
-
             }
-
             async decodeHtsavPayload(buffer) {
-
                 const bytes = new Uint8Array(buffer);
-
                 if (bytes.length < 21) throw new Error('Invalid .htsav file');
-
                 const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
-
                 if (magic !== 'HTSAV') throw new Error('Unrecognized .htsav header');
-
                 const version = bytes[5];
-
                 const nonce = bytes.slice(8, 20);
-
                 const body = bytes.slice(20);
-
                 if (version === 1) {
-
                     if (!window.crypto || !window.crypto.subtle) {
-
                         throw new Error('AES-GCM requires a secure (HTTPS) context to open this .htsav file.');
-
                     }
-
                     const key = await this.getHtsavCryptoKey();
-
                     const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, body);
-
                     return new Uint8Array(plainBuf);
-
                 }
-
                 if (version === 2) {
-
                     return this.xorStreamTransform(body, nonce);
-
                 }
-
                 throw new Error('Unsupported .htsav version');
-
             }
-
             async saveHtsav() {
-
                 if (this.files.size === 0) {
-
                     this.showModal('No files to save. Upload or create at least one file first.');
-
                     return;
-
                 }
-
                 if (this.selectedFilename && !document.getElementById('btn-save').classList.contains('hidden')) {
-
                     this.saveCurrentFile();
-
                 }
-
                 try {
-
                     const entries = [];
-
                     for (const rec of this.files.values()) {
-
                         entries.push({
-
                             name: rec.name,
-
                             type: rec.type,
-
                             size: rec.size,
-
                             isText: rec.isText,
-
                             content: rec.content,
-
                             lastModified: rec.lastModified
-
                         });
-
                     }
-
                     const jsonStr = JSON.stringify({ v: 1, files: entries });
-
                     const plainBytes = new TextEncoder().encode(jsonStr);
-
                     const packed = await this.encodeHtsavPayload(plainBytes);
-
                     const blob = new Blob([packed], { type: 'application/octet-stream' });
-
                     const url = URL.createObjectURL(blob);
-
                     const a = document.createElement('a');
-
                     a.href = url;
-
                     a.download = `vfsdrive-${new Date().toISOString().slice(0, 10)}.htsav`;
-
                     document.body.appendChild(a);
-
                     a.click();
-
                     document.body.removeChild(a);
-
                     setTimeout(() => URL.revokeObjectURL(url), 1000);
-
                 } catch (err) {
-
                     this.showModal('Failed to save .htsav archive: ' + (err && err.message ? err.message : 'Unknown error'));
-
                 }
-
             }
-
             async loadHtsavFile(file) {
-
                 try {
-
                     const buffer = await file.arrayBuffer();
-
                     const plainBytes = await this.decodeHtsavPayload(buffer);
-
                     const parsed = JSON.parse(new TextDecoder().decode(plainBytes));
-
                     if (!parsed || !Array.isArray(parsed.files)) {
-
                         throw new Error('Corrupted .htsav payload');
-
                     }
-
                     let restored = 0;
-
                     for (const item of parsed.files) {
-
                         if (!item || typeof item.name !== 'string') continue;
-
                         if (this.files.has(item.name)) {
-
                             URL.revokeObjectURL(this.files.get(item.name).blobUrl);
-
                         }
-
                         let blob;
-
                         if (item.isText) {
-
                             blob = new Blob([item.content], { type: item.type || 'text/plain' });
-
                         } else {
-
                             const res = await fetch(item.content);
-
                             blob = await res.blob();
-
                         }
-
                         this.files.set(item.name, {
-
                             name: item.name,
-
                             size: typeof item.size === 'number' ? item.size : blob.size,
-
                             type: item.type || this.inferMimeType(item.name),
-
                             content: item.content,
-
                             isText: Boolean(item.isText),
-
                             blobUrl: URL.createObjectURL(blob),
-
                             lastModified: item.lastModified || Date.now()
-
                         });
-
                         restored++;
-
                     }
-
                     this.renderFileList();
-
                     this.updateStats();
-
                     if (!this.selectedFilename && restored > 0) {
-
                         const firstKey = this.files.keys().next().value;
-
                         if (firstKey) this.selectFile(firstKey);
-
                     }
-
                 } catch (err) {
-
                     this.showModal('Could not open .htsav file: ' + (err && err.message ? err.message : 'Invalid format'));
-
                 }
-
             }
-
             clearStorage() {
-
                 for (const rec of this.files.values()) {
-
                     URL.revokeObjectURL(rec.blobUrl);
-
                 }
-
                 this.files.clear();
-
                 this.selectedFilename = null;
-
                 document.getElementById('inspector-title').textContent = 'No file selected';
-
                 document.getElementById('file-editor').value = '';
-
                 document.getElementById('btn-save').classList.add('hidden');
-
                 document.getElementById('save-status').classList.add('hidden');
-
                 document.getElementById('btn-launch').classList.add('hidden');
-
                 document.getElementById('select-all').checked = false;
-
                 this.renderFileList();
-
                 this.updateStats();
-
             }
-
-
 
             updateStats() {
-
                 let totalBytes = 0;
-
                 for (const rec of this.files.values()) {
-
                     totalBytes += rec.size;
-
                 }
-
                 const count = this.files.size;
-
                 document.getElementById('storage-stats').textContent = `${count} file${count === 1 ? '' : 's'} stored (${this.formatBytes(totalBytes)})`;
-
             }
-
-
 
             isTextFile(filename, mimeType) {
-
                 if (mimeType && (mimeType.startsWith('text/') || mimeType.includes('json') || mimeType.includes('javascript') || mimeType.includes('xml') || mimeType.includes('svg'))) {
-
                     return true;
-
                 }
-
                 const ext = filename.split('.').pop().toLowerCase();
-
                 return ['html', 'htm', 'css', 'js', 'mjs', 'ts', 'jsx', 'tsx', 'json', 'txt', 'md', 'svg', 'xml', 'csv', 'yaml', 'yml', 'ini', 'env'].includes(ext);
-
             }
-
-
 
             inferMimeType(filename) {
-
                 const ext = filename.split('.').pop().toLowerCase();
-
                 const map = {
-
                     html: 'text/html',
-
                     htm: 'text/html',
-
                     css: 'text/css',
-
                     js: 'application/javascript',
-
                     json: 'application/json',
-
                     txt: 'text/plain',
-
                     svg: 'image/svg+xml',
-
                     png: 'image/png',
-
                     jpg: 'image/jpeg',
-
                     jpeg: 'image/jpeg',
-
                     gif: 'image/gif',
-
                     webp: 'image/webp',
-
                     mp3: 'audio/mpeg',
-
                     wav: 'audio/wav',
-
                     mp4: 'video/mp4'
-
                 };
-
                 return map[ext] || 'application/octet-stream';
-
             }
-
-
 
             formatBytes(bytes) {
-
                 if (bytes === 0) return '0 B';
-
                 const k = 1024;
-
                 const sizes = ['B', 'KB', 'MB', 'GB'];
-
                 const i = Math.floor(Math.log(bytes) / Math.log(k));
-
                 return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-
             }
-
-
 
             escapeHtml(str) {
-
                 return String(str)
-
                     .replace(/&/g, '&amp;')
-
                     .replace(/</g, '&lt;')
-
                     .replace(/>/g, '&gt;')
-
                     .replace(/"/g, '&quot;');
-
             }
-
-
 
             escapeJs(str) {
-
                 return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
             }
-
-
 
             showModal(message) {
-
                 document.getElementById('modal-message').textContent = message;
-
                 const overlay = document.getElementById('modal-overlay');
-
                 overlay.classList.remove('hidden');
-
                 overlay.classList.add('flex');
-
             }
-
-
 
             closeModal() {
-
                 const overlay = document.getElementById('modal-overlay');
-
                 overlay.classList.add('hidden');
-
                 overlay.classList.remove('flex');
-
             }
-
         }
 
-
-
         window.app = new VirtualFileSystemDrive();
-
     </script>
-
 </body>
-
 </html>

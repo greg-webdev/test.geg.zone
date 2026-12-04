@@ -101,12 +101,20 @@ jobs:
             fi
           done < changed.txt
 
+          # If Global Runtime or Protected Page scripts changed, refresh all source HTML files in delta
+          if grep -qE '^scripts/' changed.txt; then
+            (cd src && find . -type f -name '*.html' -not -path './.git/*' -not -path './.agents/*' -not -path './scripts/*' -not -path './tests/*' | sed 's|^\./||') | while IFS= read -r html_file; do
+              mkdir -p "delta/$(dirname "$html_file")"
+              cp "src/$html_file" "delta/$html_file"
+            done
+          fi
+
           # Inject globals into changed HTML files only
           node src/scripts/site-build.js inject --root delta
 
-          # Merge processed changed files into live snapshot & strip dev files recursively
+          # Merge processed changed files into live snapshot & strip dev files via site-build
           cp -r delta/. live/
-          bash src/scripts/clean-dist.sh live
+          node src/scripts/site-build.js clean --root live
 
       - name: Setup Pages Target (Fast-Track)
         if: steps.check_live.outputs.has_live == 'true'
@@ -181,117 +189,7 @@ jobs:
           fetch-depth: 0
 
       - name: Generate aboutrepo/index.html
-        run: |
-          mkdir -p aboutrepo
-          TOTAL_COMMITS=$(git rev-list --count HEAD)
-          REPO_KB=$(du -sk . | cut -f1)
-          REPO_GB=$(awk -v kb="$REPO_KB" 'BEGIN { printf "%.4f", kb / (1024 * 1024) }')
-          LAST_COMMIT_TS=$(git log -1 --format=%ct)
-          NOW_TS=$(date +%s)
-          DAYS_SINCE=$(( (NOW_TS - LAST_COMMIT_TS) / 86400 ))
-
-          cat <<EOF > aboutrepo/index.html
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Repository Metrics</title>
-            <style>
-              * {
-                box-sizing: border-box;
-                margin: 0;
-                padding: 0;
-              }
-              body {
-                background-color: #121212;
-                color: #e0e0e0;
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                min-height: 100vh;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 24px;
-              }
-              .container {
-                width: 100%;
-                max-width: 440px;
-                background-color: #1a1a1a;
-                border: 1px solid #282828;
-                border-radius: 4px;
-                padding: 24px;
-              }
-              h1 {
-                font-size: 1rem;
-                font-weight: 600;
-                color: #a0a0a0;
-                letter-spacing: 0.05em;
-                text-transform: uppercase;
-                margin-bottom: 20px;
-                border-bottom: 1px solid #282828;
-                padding-bottom: 10px;
-              }
-              .metric-row {
-                display: flex;
-                justify-content: space-between;
-                align-items: baseline;
-                padding: 10px 0;
-                border-bottom: 1px solid #222222;
-              }
-              .label {
-                font-size: 0.875rem;
-                color: #7a7a7a;
-              }
-              .value {
-                font-size: 0.95rem;
-                color: #ffffff;
-                font-variant-numeric: tabular-nums;
-              }
-              .unit {
-                font-size: 0.8rem;
-                color: #7a7a7a;
-                margin-left: 2px;
-              }
-              .footer {
-                margin-top: 20px;
-                text-align: right;
-              }
-              a.text-btn {
-                color: #707070;
-                text-decoration: none;
-                font-size: 0.8rem;
-                background: none;
-                border: none;
-                cursor: pointer;
-                transition: color 0.15s ease;
-              }
-              a.text-btn:hover {
-                color: #ffffff;
-              }
-            </style>
-          </head>
-          <body>
-            <div class="container">
-              <h1>Repository Stats</h1>
-              <div class="metric-row">
-                <span class="label">Total Commits</span>
-                <span class="value">${TOTAL_COMMITS}</span>
-              </div>
-              <div class="metric-row">
-                <span class="label">Repository Size</span>
-                <span class="value">${REPO_GB}<span class="unit">GB</span></span>
-              </div>
-              <div class="metric-row">
-                <span class="label">Last Commit</span>
-                <span class="value">${DAYS_SINCE}<span class="unit">days ago</span></span>
-              </div>
-              <div class="footer">
-                <a href="/" class="text-btn">Return home</a>
-              </div>
-            </div>
-          </body>
-          </html>
-          EOF
+        run: node scripts/site-build.js aboutrepo
 
       - name: Save AboutRepo Artifact
         uses: actions/upload-artifact@v4
@@ -333,7 +231,7 @@ jobs:
         run: |
           node scripts/site-build.js inject --root .
           # Keeps encrypted/ folder and headered files intact while stripping backend/dev source recursively
-          bash scripts/clean-dist.sh .
+          node scripts/site-build.js clean --root .
 
       - name: Sync Snapshot to gh-pages Branch (For Future Fast Deploys)
         run: |

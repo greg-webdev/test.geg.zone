@@ -29,10 +29,18 @@ test('urler.html blocks control-char javascript: URLs and uses sandboxed iframe 
   assert.ok(!html.includes('document.write('), 'urler.html must not use same-origin document.write');
   assert.ok(html.includes("setAttribute('sandbox'"), 'urler.html must sandbox rendered HTML');
 
-  // Extract normalizeUrl from urler.html and test edge cases directly
-  const fnMatch = html.match(/const normalizeUrl = (\([\s\S]*?\n  \});/);
-  assert.ok(fnMatch, 'expected normalizeUrl helper in urler.html');
-  const normalizeUrl = vm.runInNewContext(`(${fnMatch[1]})`);
+  // Execute urler.html inline script in a minimal VM sandbox to test normalizeUrl without fragile regexes
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'expected inline script in urler.html');
+  const sandbox = {
+    document: { getElementById: () => null },
+    location: { pathname: '/urler.html', origin: 'https://geg.zone', search: '', hash: '' },
+    TextEncoder,
+    TextDecoder,
+  };
+  vm.runInNewContext(scriptMatch[1], sandbox);
+  const { normalizeUrl } = sandbox.__urler || {};
+  assert.equal(typeof normalizeUrl, 'function', 'expected __urler.normalizeUrl export');
 
   assert.equal(normalizeUrl('javascript:alert(1)'), 'about:blank');
   assert.equal(normalizeUrl('java\tscript:alert(1)'), 'about:blank');
@@ -42,8 +50,50 @@ test('urler.html blocks control-char javascript: URLs and uses sandboxed iframe 
   assert.equal(normalizeUrl('https://geg.zone'), 'https://geg.zone');
 });
 
-test('index.html stay URL format round-trips cleanly', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.ok(html.includes('`?=${name}&stay=1`'), 'syncUrlState should serialize &stay=1');
-  assert.ok(!html.includes('`?=${name}&?=stay`'), 'syncUrlState must not emit broken &?=stay');
+test('homepage url-state module parses, serializes, formats time, and picks next scene cleanly', async () => {
+  const {
+    parseQueryConfig,
+    serializeQueryConfig,
+    formatTime,
+    pickNextIndex
+  } = await import('../assets/home/url-state.js');
+
+  const names = ['arcs', 'aurora', 'dither'];
+
+  const serialized = serializeQueryConfig('aurora', true);
+  assert.equal(serialized, '?=aurora&stay=1');
+  assert.deepEqual(parseQueryConfig(serialized, names), { requestedName: 'aurora', stay: true });
+
+  assert.deepEqual(parseQueryConfig('?=dither', names), { requestedName: 'dither', stay: false });
+  assert.deepEqual(parseQueryConfig('?scene=arcs&stay=true', names), { requestedName: 'arcs', stay: true });
+  assert.deepEqual(parseQueryConfig('?=backrooms', names), { requestedName: 'backrooms', stay: false });
+  assert.deepEqual(parseQueryConfig('?=unknown', names), { requestedName: null, stay: false });
+
+  assert.equal(formatTime(90_000), '01:30');
+  assert.equal(formatTime(-500), '00:00');
+  assert.equal(pickNextIndex(3, 1, () => 0.4), 2);
+});
+
+test('extracted homepage and shared JS modules parse cleanly', () => {
+  const relFiles = [
+    'assets/shared/error-screen.js',
+    'assets/home/url-state.js',
+    'assets/home/scene-runner.js',
+    'assets/home/scenes-2d.js',
+    'assets/home/scenes-webgl.js',
+    'assets/home/backrooms.js',
+    'assets/home/app.js'
+  ];
+  for (const rel of relFiles) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    // Validate syntax via vm.Script (classic) or module-stripped check for ESM
+    if (/^\s*(import|export)\b/m.test(src)) {
+      const stripped = src
+        .replace(/^\s*import\s+[\s\S]*?;\s*$/gm, '')
+        .replace(/^\s*export\s+(default\s+)?/gm, '');
+      new vm.Script(stripped, { filename: rel });
+    } else {
+      new vm.Script(src, { filename: rel });
+    }
+  }
 });

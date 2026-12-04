@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { execFileSync } = require('child_process');
 const {
   parseCredentials,
   isProtectedContent,
@@ -27,6 +28,26 @@ const DEFAULT_IGNORE_DIRS = new Set([
 const SITEMAP_IGNORE_DIRS = ['sitemap', 'encrypted'];
 const SITEMAP_EXCLUDE_NAMES = ['sitemap.html', '404.html'];
 const INJECT_IGNORE_DIRS = ['mc2', 'mods', 'incari'];
+
+const DEV_PATHS_TO_CLEAN = [
+  '.git',
+  '.github',
+  '.agents',
+  'scripts',
+  'tests',
+  'docs',
+  'AGENTS.md',
+  'GLOSSARY.md',
+  'mise.toml',
+  'mc2/incari/proxchat-server',
+  'skills-lock.json'
+];
+
+const DEV_FILE_PATTERNS = [
+  /\.(py|ts|tsx|jsx|sh|bat|ps1|map|pem|key|crt|rules)$/i,
+  /^package.*\.json$/i,
+  /^tsconfig\.json$/i
+];
 
 function isGoogleVerificationFile(filePath) {
   const baseName = path.basename(filePath);
@@ -292,13 +313,192 @@ function injectAndProtect({
 }
 
 /**
- * Run the full ordered site build: sitemap generation followed by Global Runtime injection & protection.
- * @param {{ rootDir: string, siteUrl?: string, credentials?: string | Array<string | { user: string, pass: string }>, siteGlobalPath?: string }} options
+ * Compute directory size recursively in bytes using Node stdlib (cross-platform).
  */
-function buildSite({ rootDir, siteUrl = DEFAULT_SITE_URL, credentials, siteGlobalPath }) {
+function getDirectorySizeBytes(dirPath) {
+  let total = 0;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      total += getDirectorySizeBytes(fullPath);
+    } else if (entry.isFile()) {
+      try {
+        total += fs.statSync(fullPath).size;
+      } catch (_) {}
+    }
+  }
+  return total;
+}
+
+/**
+ * Default git/filesystem stats adapter for aboutrepo generation.
+ */
+function collectRepoStats(rootDir) {
+  const totalCommits = Number(
+    execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }).trim()
+  );
+  const lastCommitTs = Number(
+    execFileSync('git', ['log', '-1', '--format=%ct'], { cwd: rootDir, encoding: 'utf8' }).trim()
+  );
+  const nowTs = Math.floor(Date.now() / 1000);
+  const daysSinceLastCommit = Math.max(0, Math.floor((nowTs - lastCommitTs) / 86400));
+  const repoSizeGb = (getDirectorySizeBytes(rootDir) / (1024 * 1024 * 1024)).toFixed(4);
+  return { totalCommits, repoSizeGb, daysSinceLastCommit };
+}
+
+/**
+ * Generate aboutrepo/index.html using injectable or default git/repo metrics.
+ * @param {{ rootDir: string, gitStats?: { totalCommits: number, repoSizeGb: string, daysSinceLastCommit: number } | ((rootDir: string) => { totalCommits: number, repoSizeGb: string, daysSinceLastCommit: number }) }} options
+ */
+function generateAboutRepo({ rootDir, gitStats } = {}) {
+  const stats = typeof gitStats === 'function'
+    ? gitStats(rootDir)
+    : (gitStats || collectRepoStats(rootDir));
+
+  const outputDir = path.join(rootDir, 'aboutrepo');
+  fs.mkdirSync(outputDir, { recursive: true });
+  const htmlPath = path.join(outputDir, 'index.html');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repository Metrics</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #121212;
+      color: #e0e0e0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .container {
+      width: 100%;
+      max-width: 440px;
+      background-color: #1a1a1a;
+      border: 1px solid #282828;
+      border-radius: 4px;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #a0a0a0;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+      border-bottom: 1px solid #282828;
+      padding-bottom: 10px;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 10px 0;
+      border-bottom: 1px solid #222222;
+    }
+    .label { font-size: 0.875rem; color: #7a7a7a; }
+    .value { font-size: 0.95rem; color: #ffffff; font-variant-numeric: tabular-nums; }
+    .unit { font-size: 0.8rem; color: #7a7a7a; margin-left: 2px; }
+    .footer { margin-top: 20px; text-align: right; }
+    a.text-btn {
+      color: #707070;
+      text-decoration: none;
+      font-size: 0.8rem;
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    a.text-btn:hover { color: #ffffff; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Repository Stats</h1>
+    <div class="metric-row">
+      <span class="label">Total Commits</span>
+      <span class="value">${escapeMarkup(stats.totalCommits)}</span>
+    </div>
+    <div class="metric-row">
+      <span class="label">Repository Size</span>
+      <span class="value">${escapeMarkup(stats.repoSizeGb)}<span class="unit">GB</span></span>
+    </div>
+    <div class="metric-row">
+      <span class="label">Last Commit</span>
+      <span class="value">${escapeMarkup(stats.daysSinceLastCommit)}<span class="unit">days ago</span></span>
+    </div>
+    <div class="footer">
+      <a href="/" class="text-btn">Return home</a>
+    </div>
+  </div>
+</body>
+</html>
+`;
+
+  fs.writeFileSync(htmlPath, html, 'utf8');
+  return { htmlPath, stats };
+}
+
+/**
+ * Strip repository-only and dev files from a built dist directory (cross-platform).
+ * Must run last in the pipeline because it removes scripts/.
+ * @param {{ rootDir: string }} options
+ */
+function cleanDist({ rootDir }) {
+  const removedPaths = [];
+  const removedFiles = [];
+
+  for (const rel of DEV_PATHS_TO_CLEAN) {
+    const target = path.join(rootDir, rel);
+    if (fs.existsSync(target)) {
+      fs.rmSync(target, { recursive: true, force: true });
+      removedPaths.push(rel);
+    }
+  }
+
+  function sweep(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        sweep(fullPath);
+      } else if (entry.isFile() && DEV_FILE_PATTERNS.some((re) => re.test(entry.name))) {
+        fs.rmSync(fullPath, { force: true });
+        removedFiles.push(path.relative(rootDir, fullPath).replace(/\\/g, '/'));
+      }
+    }
+  }
+
+  sweep(rootDir);
+  return { removedPaths, removedFiles };
+}
+
+/**
+ * Run the full ordered site build:
+ *   1. sitemap
+ *   2. optional aboutrepo
+ *   3. Global Runtime injection & Protected Page encryption
+ *   4. optional dist cleanup (last, since it removes scripts/)
+ */
+function buildSite({
+  rootDir,
+  siteUrl = DEFAULT_SITE_URL,
+  credentials,
+  siteGlobalPath,
+  includeAboutRepo = false,
+  gitStats,
+  clean = false
+}) {
   const sitemap = generateSitemap({ rootDir, siteUrl });
+  const aboutRepo = includeAboutRepo ? generateAboutRepo({ rootDir, gitStats }) : null;
   const inject = injectAndProtect({ rootDir, credentials, siteGlobalPath });
-  return { sitemap, inject };
+  const cleaned = clean ? cleanDist({ rootDir }) : null;
+  return { sitemap, aboutRepo, inject, cleaned };
 }
 
 /**
@@ -345,30 +545,42 @@ function parseCliArgs(argv) {
   const command = argv[0];
   let rootDir = process.cwd();
   let siteUrl = process.env.SITE_URL || DEFAULT_SITE_URL;
+  let includeAboutRepo = false;
+  let clean = false;
 
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--root' && argv[i + 1]) {
       rootDir = path.resolve(argv[++i]);
     } else if (argv[i] === '--site-url' && argv[i + 1]) {
       siteUrl = argv[++i];
+    } else if (argv[i] === '--aboutrepo') {
+      includeAboutRepo = true;
+    } else if (argv[i] === '--clean') {
+      clean = true;
     }
   }
 
-  return { command, rootDir, siteUrl };
+  return { command, rootDir, siteUrl, includeAboutRepo, clean };
 }
 
 if (require.main === module) {
-  const { command, rootDir, siteUrl } = parseCliArgs(process.argv.slice(2));
+  const { command, rootDir, siteUrl, includeAboutRepo, clean } = parseCliArgs(process.argv.slice(2));
   const credentials = process.env.PROTECTED_CREDS;
 
   if (command === 'sitemap') {
     const res = generateSitemap({ rootDir, siteUrl });
     console.log(`[SITEMAP] Generated sitemap with ${res.pages.length} URLs.`);
+  } else if (command === 'aboutrepo') {
+    const res = generateAboutRepo({ rootDir });
+    console.log(`[ABOUTREPO] Generated ${res.htmlPath} (${res.stats.totalCommits} commits, ${res.stats.repoSizeGb} GB).`);
   } else if (command === 'inject') {
     const res = injectAndProtect({ rootDir, credentials });
     console.log(`[GLOBAL] Updated ${res.updated} HTML files (${res.protectedCount} protected, ${res.skipped} skipped).`);
+  } else if (command === 'clean') {
+    const res = cleanDist({ rootDir });
+    console.log(`[CLEAN] Removed ${res.removedPaths.length} dev paths and ${res.removedFiles.length} dev files.`);
   } else if (command === 'build') {
-    const res = buildSite({ rootDir, siteUrl, credentials });
+    const res = buildSite({ rootDir, siteUrl, credentials, includeAboutRepo, clean });
     console.log(`[BUILD] Sitemap: ${res.sitemap.pages.length} URLs; Updated ${res.inject.updated} HTML files (${res.inject.protectedCount} protected).`);
   } else if (command === 'audit') {
     const res = auditSite({ rootDir });
@@ -378,15 +590,18 @@ if (require.main === module) {
     }
     console.log(`[AUDIT] Passed (${res.filesScanned} HTML files scanned).`);
   } else {
-    console.error('Usage: node scripts/site-build.js <sitemap|inject|build|audit> [--root <dir>] [--site-url <url>]');
+    console.error('Usage: node scripts/site-build.js <sitemap|aboutrepo|inject|clean|build|audit> [--root <dir>] [--site-url <url>] [--aboutrepo] [--clean]');
     process.exit(1);
   }
 }
 
 module.exports = {
   DEFAULT_SITE_URL,
+  DEV_PATHS_TO_CLEAN,
   generateSitemap,
+  generateAboutRepo,
   injectAndProtect,
+  cleanDist,
   buildSite,
   auditSite
 };

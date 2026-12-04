@@ -5,7 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   generateSitemap,
+  generateAboutRepo,
   injectAndProtect,
+  cleanDist,
   buildSite,
   auditSite
 } = require('../scripts/site-build');
@@ -112,5 +114,34 @@ test('auditSite reports insecure http:// src assets and inline JS syntax errors'
     assert.equal(res.errors.length, 2);
     assert.ok(res.errors.some((e) => e.file === 'bad-http.html' && e.type === 'insecure-asset'));
     assert.ok(res.errors.some((e) => e.file === 'bad-js.html' && e.type === 'syntax-error'));
+  });
+});
+
+test('generateAboutRepo and cleanDist integrate into buildSite in pipeline order', async () => {
+  await withTempDir((tmp) => {
+    fs.mkdirSync(path.join(tmp, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'index.html'), '<!DOCTYPE html><html><body><h1>home</h1></body></html>');
+    fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '# agents');
+    fs.writeFileSync(path.join(tmp, 'helper.sh'), '#!/bin/sh');
+    fs.writeFileSync(path.join(tmp, 'scripts', 'site-global.js'), 'window.__NG_GLOBAL_LOADED__ = true;');
+
+    const res = buildSite({
+      rootDir: tmp,
+      siteGlobalPath: path.join(tmp, 'scripts', 'site-global.js'),
+      includeAboutRepo: true,
+      gitStats: { totalCommits: 42, repoSizeGb: '0.0123', daysSinceLastCommit: 3 },
+      clean: true
+    });
+
+    const aboutHtml = fs.readFileSync(res.aboutRepo.htmlPath, 'utf8');
+    assert.ok(aboutHtml.includes('42'), 'aboutrepo should render commit count');
+    assert.ok(aboutHtml.includes('0.0123'), 'aboutrepo should render repo size');
+    assert.ok(aboutHtml.includes('__NG_GLOBAL_LOADED__'), 'aboutrepo must get Global Runtime before cleanup');
+    assert.ok(!fs.existsSync(path.join(tmp, 'scripts')), 'cleanDist must remove scripts/');
+    assert.ok(!fs.existsSync(path.join(tmp, 'docs')), 'cleanDist must remove docs/');
+    assert.ok(!fs.existsSync(path.join(tmp, 'AGENTS.md')), 'cleanDist must remove AGENTS.md');
+    assert.ok(!fs.existsSync(path.join(tmp, 'helper.sh')), 'cleanDist must remove *.sh files');
+    assert.ok(fs.existsSync(path.join(tmp, 'index.html')), 'cleanDist must preserve built HTML');
   });
 });

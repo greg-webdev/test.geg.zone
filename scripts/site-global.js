@@ -1,22 +1,21 @@
-// Global site runtime injected into all notgreg.space HTML pages
+// Global Runtime injected into eligible geg.zone HTML pages
 (function () {
-  if (window.__NG_GLOBAL_LOADED__ || window.name === '__ng_admin_preview__') return;
-  window.__NG_GLOBAL_LOADED__ = true;
+  const AUTH_SESSION_KEY = '__ng_auth_session__';
+  const MAX_VISIT_HISTORY = 150;
 
-  // Reset protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
-  window.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
-      try { sessionStorage.removeItem('__ng_auth_session__'); } catch (_) {}
-      try { localStorage.removeItem('__ng_auth_session__'); } catch (_) {}
-    }
-  }, true);
+  function isHardReloadKeyEvent(e) {
+    return Boolean(e && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R'));
+  }
 
-  const PAGE_BOOT_TS = Date.now();
-  let reloadCountdownActive = false;
-  let handledReloadId = null;
+  function clearAuthSession(sessionStore, localStore) {
+    try { if (sessionStore) sessionStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+    try { if (localStore) localStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+  }
 
-  function getClientEnvironment() {
-    const ua = navigator.userAgent || '';
+  function getClientEnvironment(userAgent) {
+    const ua = typeof userAgent === 'string'
+      ? userAgent
+      : (typeof navigator !== 'undefined' && navigator.userAgent) || '';
     let os = 'Unknown OS';
     let browser = 'Unknown Browser';
 
@@ -68,7 +67,8 @@
     };
   }
 
-  async function fetchIpDetails() {
+  async function fetchIpDetails(fetchImpl) {
+    const doFetch = fetchImpl || fetch;
     const providers = [
       {
         url: 'https://ipwho.is/',
@@ -96,7 +96,7 @@
 
     for (const provider of providers) {
       try {
-        const res = await fetch(provider.url);
+        const res = await doFetch(provider.url);
         if (!res.ok) continue;
         const parsed = provider.parse(await res.json());
         if (parsed) return parsed;
@@ -105,6 +105,57 @@
 
     return null;
   }
+
+  function buildUpdatedVisitHistory(prevData, currentVisit, clientEnv, maxEntries = MAX_VISIT_HISTORY) {
+    const prevHistory = Array.isArray(prevData && prevData.visitHistory)
+      ? prevData.visitHistory
+      : [{
+          time: (prevData && prevData.isoTime) || currentVisit.time,
+          pageUrl: (prevData && prevData.pageUrl) || '-',
+          referrer: (prevData && prevData.referrer) || 'direct',
+          browser: (prevData && prevData.browser) || (clientEnv && clientEnv.browser) || 'Unknown Browser',
+          os: (prevData && prevData.os) || (clientEnv && clientEnv.os) || 'Unknown OS',
+          screen: (prevData && prevData.screenResolution) || '-'
+        }];
+    return [...prevHistory, currentVisit].slice(-maxEntries);
+  }
+
+  function shouldTriggerReload(payload, pageBootTs, { active = false, handledReloadId = null } = {}) {
+    if (active || !payload) return false;
+    if (!(Number(payload.triggeredAt) > pageBootTs)) return false;
+    if (payload.reloadId && payload.reloadId === handledReloadId) return false;
+    return true;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      AUTH_SESSION_KEY,
+      MAX_VISIT_HISTORY,
+      isHardReloadKeyEvent,
+      clearAuthSession,
+      getClientEnvironment,
+      sanitizeIpKey,
+      normalizeGeoDetails,
+      fetchIpDetails,
+      buildUpdatedVisitHistory,
+      shouldTriggerReload
+    };
+    return;
+  }
+
+  if (window.__NG_GLOBAL_LOADED__ || window.name === '__ng_admin_preview__') return;
+  window.__NG_GLOBAL_LOADED__ = true;
+
+  // Reset protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+  window.addEventListener('keydown', function (e) {
+    if (isHardReloadKeyEvent(e)) {
+      clearAuthSession(window.sessionStorage, window.localStorage);
+    }
+  }, true);
+
+  const PAGE_BOOT_TS = Date.now();
+  let reloadCountdownActive = false;
+  let handledReloadId = null;
 
   function forceReloadNow() {
     try {
@@ -265,15 +316,7 @@
           const existingSnap = await getDoc(ipDocRef);
           if (existingSnap.exists()) {
             const prevData = existingSnap.data();
-            const prevHistory = Array.isArray(prevData.visitHistory) ? prevData.visitHistory : [{
-              time: prevData.isoTime || new Date().toISOString(),
-              pageUrl: prevData.pageUrl || '-',
-              referrer: prevData.referrer || 'direct',
-              browser: prevData.browser || clientEnv.browser,
-              os: prevData.os || clientEnv.os,
-              screen: prevData.screenResolution || '-'
-            }];
-            const updatedHistory = [...prevHistory, currentVisit].slice(-150);
+            const updatedHistory = buildUpdatedVisitHistory(prevData, currentVisit, clientEnv);
             try {
               await updateDoc(ipDocRef, {
                 visitCount: increment(1),
@@ -343,7 +386,7 @@
           const snap = await getDoc(doc(ctrlDb, 'site_control', 'force_reload'));
           if (snap.exists()) {
             const payload = snap.data();
-            if (payload && Number(payload.triggeredAt) > PAGE_BOOT_TS) {
+            if (shouldTriggerReload(payload, PAGE_BOOT_TS, { active: reloadCountdownActive, handledReloadId })) {
               startReloadCountdown(payload.reloadId);
             }
           }

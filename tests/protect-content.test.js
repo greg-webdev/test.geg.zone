@@ -46,11 +46,13 @@ test('wrapWith401Gate emits valid gate JS and round-trips through the shared dec
   assert.ok(!wrapped.includes('notgreg.space'), '401 page should link to / instead of hardcoded domain');
 
   // Verify the emitted gate script (including serialized decryptPayloadEnvelope) parses cleanly
-  const scriptMatches = [...wrapped.matchAll(/<script(?![^>]*\bid="__PROTECTED_PAYLOAD__")[^>]*>([\s\S]*?)<\/script>/gi)];
+  const scriptMatches = [...wrapped.matchAll(/<script(?![^>]*\bid="__PROTECTED_PAYLOAD__")(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
   assert.ok(scriptMatches.length > 0, 'expected gate script in wrapped HTML');
   for (const m of scriptMatches) {
     new vm.Script(m[1], { filename: '401-gate.html' });
   }
+  assert.ok(wrapped.includes('/assets/shared/error-screen.css'), 'Access Gate should reference shared error-screen CSS');
+  assert.ok(wrapped.includes('/assets/shared/error-screen.js'), 'Access Gate should reference shared error-screen JS');
 
   const decryptedAlice = await decryptProtectedGate(wrapped, 'alice', 's3cr3t');
   assert.equal(decryptedAlice, '<!DOCTYPE html><html><body><p>secret payload 🎉</p></body></html>');
@@ -59,4 +61,46 @@ test('wrapWith401Gate emits valid gate JS and round-trips through the shared dec
   assert.equal(decryptedBob, decryptedAlice);
 
   await assert.rejects(() => decryptProtectedGate(wrapped, 'alice', 'wrong'), /Invalid credentials/);
+});
+
+test('access-gate session helpers enforce TTL, clear expired/corrupt data, and round-trip credentials', () => {
+  const {
+    SESSION_KEY,
+    SESSION_TTL_MS,
+    writeSavedSession,
+    readSavedSession,
+    clearSavedSession
+  } = require('../scripts/access-gate');
+
+  const makeStore = () => {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k)
+    };
+  };
+
+  const sessionStore = makeStore();
+  const localStore = makeStore();
+  const t0 = 1_700_000_000_000;
+
+  writeSavedSession(sessionStore, 'alice', 'pw1', t0);
+  assert.deepEqual(readSavedSession(sessionStore, localStore, t0 + 1000), { user: 'alice', pass: 'pw1' });
+
+  // Expired session is evicted
+  assert.equal(readSavedSession(sessionStore, localStore, t0 + SESSION_TTL_MS), null);
+  assert.equal(sessionStore.getItem(SESSION_KEY), null);
+
+  // Corrupt JSON is evicted
+  sessionStore.setItem(SESSION_KEY, '{bad json');
+  localStore.setItem(SESSION_KEY, 'stale');
+  assert.equal(readSavedSession(sessionStore, localStore, t0), null);
+  assert.equal(sessionStore.getItem(SESSION_KEY), null);
+  assert.equal(localStore.getItem(SESSION_KEY), null);
+
+  // Explicit clear
+  writeSavedSession(sessionStore, 'bob', 'pw2', t0);
+  clearSavedSession(sessionStore, localStore);
+  assert.equal(readSavedSession(sessionStore, localStore, t0), null);
 });

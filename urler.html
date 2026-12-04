@@ -158,6 +158,8 @@
     if (/^data:/i.test(cleaned)) return allowData ? cleaned : 'about:blank';
     return /^(https?:\/\/|blob:|mailto:|tel:)/i.test(cleaned) ? cleaned : 'https://' + cleaned;
   };
+  globalThis.__urler = { normalizeUrl };
+  if (!appEl) return;
 
   const triggerDownload = (blob, filename) => {
     const link = document.createElement('a');

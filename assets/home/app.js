@@ -1,0 +1,889 @@
+import { parseQueryConfig, serializeQueryConfig, formatTime, pickNextIndex } from './url-state.js';
+import { createSceneRunner } from './scene-runner.js';
+import { create2DScenes } from './scenes-2d.js';
+import { createWebGLScenes } from './scenes-webgl.js';
+import { createBackroomsScene } from './backrooms.js';
+
+let canvas = document.getElementById('c');
+const countdownBtn = document.getElementById('countdown-btn');
+const settingsPanel = document.getElementById('settings-panel');
+const stayToggle = document.getElementById('stay-toggle');
+const durationToggle = document.getElementById('duration-toggle');
+const nextBtn = document.getElementById('next-btn');
+const sceneGrid = document.getElementById('scene-grid');
+const lightModeBtn = document.getElementById('light-mode-btn');
+const lightFlash = document.getElementById('light-flash');
+
+const sitemapLink = document.getElementById('sitemap-link');
+const deleteZone = document.getElementById('delete-zone');
+const deleteZoneLabel = document.getElementById('delete-zone-label');
+const resetAllBtn = document.getElementById('reset-all-btn');
+
+// Theme & Palette Management
+let isLightMode = false;
+let lightConfirmState = 0; // 0: default, 1: "are you sure?", 2: animating/active
+let isBackroomsActive = false;
+
+const LIGHT_PALETTE = Object.freeze({
+  bgHex: '#f4f4f5',
+  bgFade: 'rgba(244, 244, 245, 0.055)',
+  bgVec: Object.freeze([0.957, 0.957, 0.961]),
+  midVec: Object.freeze([0.855, 0.855, 0.870]),
+  fgVec: Object.freeze([0.640, 0.645, 0.675]),
+  rgb: '24, 24, 27',
+  rgbSoft: '63, 63, 70',
+  alphaScale: 1.15
+});
+const DARK_PALETTE = Object.freeze({
+  bgHex: '#202024',
+  bgFade: 'rgba(32, 32, 36, 0.048)',
+  bgVec: Object.freeze([0.125, 0.125, 0.141]),
+  midVec: Object.freeze([0.235, 0.240, 0.258]),
+  fgVec: Object.freeze([0.440, 0.448, 0.480]),
+  rgb: '244, 244, 248',
+  rgbSoft: '228, 228, 236',
+  alphaScale: 1.48
+});
+
+function getPalette() {
+  return (isLightMode && !isBackroomsActive) ? LIGHT_PALETTE : DARK_PALETTE;
+}
+
+lightModeBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (isBackroomsActive) return;
+  if (isLightMode) {
+    isLightMode = false;
+    lightConfirmState = 0;
+    document.documentElement.classList.remove('light');
+    document.documentElement.classList.add('dark');
+    lightModeBtn.textContent = 'light mode';
+    return;
+  }
+
+  if (lightConfirmState === 0) {
+    lightConfirmState = 1;
+    lightModeBtn.textContent = 'are you sure?';
+    return;
+  }
+
+  if (lightConfirmState === 1) {
+    lightConfirmState = 2;
+    lightModeBtn.textContent = 'light mode';
+    setTimeout(() => {
+      lightFlash.style.transition = 'none';
+      lightFlash.style.opacity = '1';
+      isLightMode = true;
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+      lightModeBtn.textContent = 'dark mode';
+
+      setTimeout(() => {
+        lightFlash.style.transition = 'opacity 4s ease';
+        lightFlash.style.opacity = '0';
+        lightConfirmState = 0;
+      }, 1000);
+    }, 500);
+  }
+});
+
+// Pointer & Click Interaction State for Canvases
+const pointer = {
+  x: window.innerWidth * 0.5,
+  y: window.innerHeight * 0.5,
+  vx: 0,
+  vy: 0,
+  active: false,
+  down: false
+};
+const pulses = [];
+
+function spawnPulse(x, y) {
+  pulses.push({ x, y, age: 0, maxAge: 110 });
+  if (pulses.length > 8) pulses.shift();
+}
+
+window.addEventListener('pointermove', (e) => {
+  const nx = e.clientX;
+  const ny = e.clientY;
+  pointer.vx = nx - pointer.x;
+  pointer.vy = ny - pointer.y;
+  pointer.x = nx;
+  pointer.y = ny;
+  pointer.active = true;
+}, { passive: true });
+
+window.addEventListener('pointerdown', (e) => {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.active = true;
+  pointer.down = true;
+  if (!e.target.closest('.hud-wrapper') && !e.target.closest('.draggable-item') && !e.target.closest('nav')) {
+    spawnPulse(e.clientX, e.clientY);
+  }
+}, { passive: true });
+
+window.addEventListener('pointerup', () => {
+  pointer.down = false;
+}, { passive: true });
+
+window.addEventListener('pointerleave', () => {
+  pointer.active = false;
+  pointer.down = false;
+});
+
+function createSpringBody(extra = {}) {
+  return {
+    ...extra,
+    currentX: 0,
+    currentY: 0,
+    targetX: 0,
+    targetY: 0,
+    tiltX: 0,
+    tiltY: 0,
+    tiltZ: 0,
+    settled: true
+  };
+}
+
+function resetBody(body, el) {
+  body.currentX = 0;
+  body.currentY = 0;
+  body.targetX = 0;
+  body.targetY = 0;
+  body.tiltX = 0;
+  body.tiltY = 0;
+  body.tiltZ = 0;
+  body.settled = true;
+  el.style.transform = 'translate3d(0px, 0px, 0px)';
+}
+
+function stepSpring(body, el, followFactor) {
+  const dx = body.targetX - body.currentX;
+  const dy = body.targetY - body.currentY;
+  const moving =
+    Math.abs(dx) > 0.02 ||
+    Math.abs(dy) > 0.02 ||
+    Math.abs(body.tiltZ) > 0.02 ||
+    Math.abs(body.tiltX) > 0.02 ||
+    Math.abs(body.tiltY) > 0.02;
+
+  if (!moving) {
+    if (!body.settled) {
+      body.currentX = body.targetX;
+      body.currentY = body.targetY;
+      body.tiltZ = 0;
+      body.tiltX = 0;
+      body.tiltY = 0;
+      body.settled = true;
+      el.style.transform = `translate3d(${body.currentX}px, ${body.currentY}px, 0px)`;
+    }
+    return;
+  }
+
+  body.settled = false;
+  body.currentX += dx * followFactor;
+  body.currentY += dy * followFactor;
+
+  const desiredTiltZ = clamp(dx * 0.085, -14, 14);
+  const desiredTiltX = clamp(-dy * 0.09, -16, 16);
+  const desiredTiltY = clamp(dx * 0.09, -16, 16);
+
+  body.tiltZ += (desiredTiltZ - body.tiltZ) * 0.16;
+  body.tiltX += (desiredTiltX - body.tiltX) * 0.16;
+  body.tiltY += (desiredTiltY - body.tiltY) * 0.16;
+
+  el.style.transform =
+    `translate3d(${body.currentX.toFixed(2)}px, ${body.currentY.toFixed(2)}px, 0px) ` +
+    `perspective(650px) rotateX(${body.tiltX.toFixed(2)}deg) rotateY(${body.tiltY.toFixed(2)}deg) rotateZ(${body.tiltZ.toFixed(2)}deg)`;
+}
+
+// Sitemap spring-damped center state when everything else is hidden
+const sitemapState = createSpringBody();
+
+// Draggable items registry
+const draggables = [
+  createSpringBody({ id: 'welcome', el: document.getElementById('welcome-heading'), toggleBtn: document.getElementById('welcome-toggle'), label: 'welcome', visible: true }),
+  createSpringBody({ id: 'domain', el: document.getElementById('domain-heading'), toggleBtn: document.getElementById('domain-toggle'), label: 'domain', visible: true }),
+  createSpringBody({ id: 'desc', el: document.getElementById('desc-heading'), toggleBtn: document.getElementById('desc-toggle'), label: 'desc', visible: true })
+];
+
+let activeDragItem = null;
+let isArmedForDelete = false;
+let dragStartPointerX = 0;
+let dragStartPointerY = 0;
+let dragStartTargetX = 0;
+let dragStartTargetY = 0;
+let lastPointerX = 0;
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function computeSitemapTarget() {
+  const allGone = draggables.every((d) => !d.visible);
+  if (!allGone) {
+    sitemapState.targetX = 0;
+    sitemapState.targetY = 0;
+    sitemapState.settled = false;
+    return;
+  }
+
+  const rect = sitemapLink.getBoundingClientRect();
+  const baseCenterX = rect.left - sitemapState.currentX + rect.width * 0.5;
+  const baseCenterY = rect.top - sitemapState.currentY + rect.height * 0.5;
+
+  sitemapState.targetX = window.innerWidth * 0.5 - baseCenterX;
+  sitemapState.targetY = window.innerHeight * 0.5 - baseCenterY;
+  sitemapState.settled = false;
+}
+
+function syncItemsUI() {
+  const welcomeItem = draggables[0];
+  const allGone = draggables.every((d) => !d.visible);
+
+  sitemapLink.classList.toggle('solo-centered', allGone);
+  sitemapLink.classList.toggle('dimmed', !welcomeItem.visible && !allGone);
+
+  for (const item of draggables) {
+    item.el.classList.toggle('hidden-item', !item.visible);
+    item.toggleBtn.textContent = `${item.label}: ${item.visible ? 'on' : 'off'}`;
+    item.toggleBtn.classList.toggle('active', item.visible);
+  }
+
+  computeSitemapTarget();
+}
+
+function animateDraggablesPhysics() {
+  pointer.vx *= 0.85;
+  pointer.vy *= 0.85;
+
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    pulses[i].age++;
+    if (pulses[i].age >= pulses[i].maxAge) pulses.splice(i, 1);
+  }
+
+  for (const item of draggables) {
+    if (!item.visible) continue;
+    stepSpring(item, item.el, activeDragItem === item ? 0.14 : 0.11);
+  }
+  stepSpring(sitemapState, sitemapLink, 0.11);
+
+  if (activeDragItem) {
+    const rect = activeDragItem.el.getBoundingClientRect();
+    const rightEdge = rect.right;
+    const vw = window.innerWidth;
+
+    const showZone = lastPointerX > vw * 0.68 || rightEdge > vw * 0.78;
+    deleteZone.classList.toggle('visible', showZone);
+
+    const armed = lastPointerX >= vw - 136 || rightEdge >= vw - 72;
+    isArmedForDelete = armed;
+    deleteZone.classList.toggle('armed', armed);
+    activeDragItem.el.classList.toggle('armed-delete', armed);
+    deleteZoneLabel.textContent = armed ? 'release to hide' : 'drag here to hide';
+  }
+
+  requestAnimationFrame(animateDraggablesPhysics);
+}
+requestAnimationFrame(animateDraggablesPhysics);
+
+window.addEventListener('resize', computeSitemapTarget);
+
+draggables.forEach((item) => {
+  item.el.addEventListener('pointerdown', (e) => {
+    if (!item.visible) return;
+    if (e.button !== undefined && e.button !== 0) return;
+
+    activeDragItem = item;
+    isArmedForDelete = false;
+    item.el.classList.add('dragging');
+
+    dragStartPointerX = e.clientX;
+    dragStartPointerY = e.clientY;
+    lastPointerX = e.clientX;
+    dragStartTargetX = item.targetX;
+    dragStartTargetY = item.targetY;
+
+    if (e.pointerId !== undefined && item.el.setPointerCapture) {
+      try { item.el.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  });
+
+  item.toggleBtn.addEventListener('click', () => {
+    clearTimeout(item.hideTimer);
+    item.el.classList.remove('hiding-item');
+    item.visible = !item.visible;
+    if (item.visible) resetBody(item, item.el);
+    syncItemsUI();
+  });
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!activeDragItem) return;
+
+  lastPointerX = e.clientX;
+  activeDragItem.targetX = dragStartTargetX + (e.clientX - dragStartPointerX);
+  activeDragItem.targetY = dragStartTargetY + (e.clientY - dragStartPointerY);
+  activeDragItem.settled = false;
+}, { passive: true });
+
+function finishDrag() {
+  if (!activeDragItem) return;
+  const item = activeDragItem;
+  activeDragItem = null;
+  item.el.classList.remove('dragging', 'armed-delete');
+  deleteZone.classList.remove('visible', 'armed');
+
+  if (isArmedForDelete) {
+    isArmedForDelete = false;
+    item.targetX += 110;
+    item.settled = false;
+    item.el.classList.add('hiding-item');
+    clearTimeout(item.hideTimer);
+    item.hideTimer = setTimeout(() => {
+      item.el.classList.remove('hiding-item');
+      item.visible = false;
+      syncItemsUI();
+    }, 260);
+  }
+}
+
+window.addEventListener('pointerup', finishDrag);
+window.addEventListener('pointercancel', finishDrag);
+
+resetAllBtn.addEventListener('click', () => {
+  for (const item of draggables) {
+    clearTimeout(item.hideTimer);
+    item.el.classList.remove('hiding-item');
+    if (!item.visible) {
+      item.visible = true;
+      resetBody(item, item.el);
+    } else {
+      item.targetX = 0;
+      item.targetY = 0;
+      item.settled = false;
+    }
+  }
+  syncItemsUI();
+});
+
+// Welcome StrokeText Animation (GSAP)
+(function initWelcomeStrokeText() {
+  const heading = document.getElementById('welcome-heading');
+  const root = document.getElementById('welcome-stroke-root');
+  const svg = document.getElementById('welcome-stroke-svg');
+  const strokeTextEl = document.getElementById('welcome-stroke-text');
+  const fillTextEl = document.getElementById('welcome-fill-text');
+  const wipeRectEl = document.getElementById('welcome-wipe-rect');
+  if (!heading || !root || !svg || !strokeTextEl || !fillTextEl || !wipeRectEl) return;
+
+  const TEXT = 'Welcome';
+  const STROKE_WIDTH = 1.4;
+  const DRAW_DURATION = 1.6;
+  const FILL_DELAY = 0.2;
+  const STAGGER = 0.05;
+  const EASE = 'power2.out';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const strokeChars = [];
+  const fillChars = [];
+  for (const ch of Array.from(TEXT)) {
+    const ts = document.createElementNS(SVG_NS, 'tspan');
+    ts.setAttribute('data-stroke-char', 'true');
+    ts.textContent = ch;
+    strokeTextEl.appendChild(ts);
+    strokeChars.push(ts);
+
+    const tf = document.createElementNS(SVG_NS, 'tspan');
+    tf.setAttribute('data-fill-char', 'true');
+    tf.textContent = ch;
+    fillTextEl.appendChild(tf);
+    fillChars.push(tf);
+  }
+
+  let box = null;
+  let currentFontSize = 128;
+  let timeline = null;
+  let redraw = null;
+
+  function applyFontStyles() {
+    const cs = window.getComputedStyle(heading);
+    currentFontSize = parseFloat(cs.fontSize) || 128;
+    const styleObj = {
+      fontFamily: cs.fontFamily,
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      letterSpacing: cs.letterSpacing
+    };
+    Object.assign(strokeTextEl.style, styleObj);
+    Object.assign(fillTextEl.style, styleObj);
+  }
+
+  function playAnimation() {
+    if (typeof window.gsap === 'undefined') {
+      svg.style.visibility = 'visible';
+      wipeRectEl.setAttribute('x', box.x);
+      wipeRectEl.setAttribute('y', box.y);
+      wipeRectEl.setAttribute('width', box.width);
+      wipeRectEl.setAttribute('height', box.height);
+      return;
+    }
+
+    const gsap = window.gsap;
+    const dash = Math.max(currentFontSize * 7, 200);
+    const fillDuration = Math.max(0.4, DRAW_DURATION * 0.5);
+    const startFrame = { x: box.x, y: box.y, width: 0, height: box.height };
+    const endFrame = { x: box.x, y: box.y, width: box.width, height: box.height };
+    const targets = [...strokeChars, ...fillChars, wipeRectEl];
+
+    gsap.killTweensOf(targets);
+    timeline?.kill();
+    redraw?.kill();
+
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+      gsap.set(strokeChars, { strokeDasharray: dash, strokeDashoffset: 0, strokeOpacity: 1 });
+      gsap.set(fillChars, { opacity: 1 });
+      gsap.set(wipeRectEl, { attr: endFrame });
+      svg.style.visibility = 'visible';
+      return;
+    }
+
+    gsap.set(strokeChars, { strokeDasharray: dash, strokeDashoffset: dash, strokeOpacity: 1 });
+    gsap.set(fillChars, { opacity: 1 });
+    gsap.set(wipeRectEl, { attr: startFrame });
+    svg.style.visibility = 'visible';
+
+    timeline = gsap.timeline({ defaults: { overwrite: 'auto' } });
+    timeline.to(strokeChars, {
+      strokeDashoffset: 0,
+      duration: DRAW_DURATION,
+      ease: EASE,
+      stagger: STAGGER
+    }, 0);
+    timeline.to(wipeRectEl, {
+      attr: endFrame,
+      duration: fillDuration,
+      ease: 'power2.inOut'
+    }, DRAW_DURATION + FILL_DELAY);
+  }
+
+  function measure() {
+    if (heading.classList.contains('hidden-item')) return;
+    applyFontStyles();
+    let bbox;
+    try {
+      bbox = strokeTextEl.getBBox();
+    } catch (e) {
+      return;
+    }
+    if (!bbox || !bbox.width) return;
+
+    const pad = Math.max(STROKE_WIDTH, currentFontSize * 0.1);
+    const next = {
+      x: bbox.x - pad,
+      y: bbox.y - pad,
+      width: bbox.width + pad * 2,
+      height: bbox.height + pad * 2
+    };
+
+    const unchanged = box &&
+      Math.abs(box.x - next.x) < 0.5 &&
+      Math.abs(box.width - next.width) < 0.5 &&
+      Math.abs(box.y - next.y) < 0.5 &&
+      Math.abs(box.height - next.height) < 0.5;
+
+    if (unchanged) return;
+    box = next;
+    svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`);
+    root.style.setProperty('--stroke-text-width', `${box.width}px`);
+    playAnimation();
+  }
+
+  measure();
+  document.fonts?.ready?.then(measure).catch(() => {});
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(measure);
+    observer.observe(heading);
+  }
+
+  heading.addEventListener('pointerenter', () => {
+    if (typeof window.gsap === 'undefined' || heading.classList.contains('dragging')) return;
+    if (!timeline || timeline.progress() < 1 || redraw?.isActive()) return;
+    const dash = Math.max(currentFontSize * 7, 200);
+    redraw?.kill();
+    redraw = window.gsap.timeline()
+      .to(strokeChars, { strokeOpacity: 0, duration: 0.2, ease: 'power1.out' })
+      .set(strokeChars, { strokeDashoffset: dash, strokeOpacity: 1 })
+      .to(strokeChars, { strokeDashoffset: 0, duration: DRAW_DURATION * 0.8, ease: EASE, stagger: STAGGER });
+  });
+})();
+
+
+// Background Engine & HUD
+const runner = createSceneRunner({
+  getCanvas: () => canvas,
+  setCanvas: (next) => { canvas = next; },
+  pointer,
+  pulses,
+  getPalette
+});
+const d2Scenes = create2DScenes(runner);
+const webglScenes = createWebGLScenes(runner, d2Scenes);
+const sceneBackroomsWalkShader = createBackroomsScene(runner, d2Scenes.sceneCanyonTerrain);
+
+let cycleTimer = null;
+let fadeTimer = null;
+
+const durations = [
+  { label: '30s',  ms: 30 * 1000 },
+  { label: '1m',   ms: 60 * 1000 },
+  { label: '1.5m', ms: 90 * 1000 },
+  { label: '3m',   ms: 180 * 1000 },
+  { label: '5m',   ms: 300 * 1000 }
+];
+let durationIdx = 2;
+let sceneEndTime = 0;
+
+const sceneRegistry = [
+  { name: 'arcs',      fn: d2Scenes.sceneTeslaArcs },
+  { name: 'aurora',    fn: webglScenes.sceneLiquidAuroraShader },
+  { name: 'blackhole', fn: webglScenes.sceneBlackHoleShader },
+  { name: 'boids',     fn: d2Scenes.sceneBoidsFlock },
+  { name: 'canyon',    fn: d2Scenes.sceneCanyonTerrain },
+  { name: 'caustics',  fn: webglScenes.sceneOpticalCausticsShader },
+  { name: 'cells',     fn: d2Scenes.sceneCellularMembrane },
+  { name: 'chladni',   fn: webglScenes.sceneChladniPlatesShader },
+  { name: 'cloth',     fn: d2Scenes.sceneVerletCloth },
+  { name: 'cubes',     fn: d2Scenes.sceneIsometricCubeWave },
+  { name: 'dither',    fn: webglScenes.sceneBayerDitherShader },
+  { name: 'dots',      fn: d2Scenes.sceneDotGridPulse },
+  { name: 'flow',      fn: d2Scenes.sceneCurlFlowField },
+  { name: 'geodesic',  fn: d2Scenes.sceneGeodesicSphere },
+  { name: 'glitch',    fn: d2Scenes.sceneLetterGlitch },
+  { name: 'helix',     fn: d2Scenes.sceneDoubleHelix },
+  { name: 'julia',     fn: webglScenes.sceneJuliaFractalShader },
+  { name: 'kaleido',   fn: webglScenes.sceneKaleidoscopeShader },
+  { name: 'lorenz',    fn: d2Scenes.sceneLorenzAttractor },
+  { name: 'moire',     fn: d2Scenes.sceneMoireInterference },
+  { name: 'orbit',     fn: d2Scenes.sceneNBodyOrbit },
+  { name: 'origami',   fn: d2Scenes.sceneOrigamiMesh },
+  { name: 'pendulum',  fn: d2Scenes.scenePendulumWave },
+  { name: 'rain',      fn: d2Scenes.sceneMatrixRain },
+  { name: 'raymarch',  fn: webglScenes.sceneRaymarchSDFShader },
+  { name: 'ribbons',   fn: d2Scenes.sceneInterferenceRibbons },
+  { name: 'spiro',     fn: d2Scenes.sceneSpirographHarmonic },
+  { name: 'starfield', fn: d2Scenes.sceneDeepStarfield },
+  { name: 'threads',   fn: d2Scenes.sceneThreads },
+  { name: 'topo',      fn: d2Scenes.sceneTopographicContours },
+  { name: 'tunnel',    fn: webglScenes.sceneHyperTunnelShader },
+  { name: 'turing',    fn: webglScenes.sceneTuringReactionShader },
+  { name: 'voronoi',   fn: webglScenes.sceneVoronoiCrystalShader },
+  { name: 'vortex',    fn: webglScenes.sceneVortexSwirlShader }
+].sort((a, b) => a.name.localeCompare(b.name));
+
+const config = parseQueryConfig(window.location.search, sceneRegistry.map((s) => s.name));
+let currentIdx = -1;
+
+function syncUrlState() {
+  if (isBackroomsActive || currentIdx < 0) return;
+  const name = sceneRegistry[currentIdx].name;
+  const newQuery = serializeQueryConfig(name, config.stay);
+  try {
+    window.history.replaceState(null, '', window.location.pathname + newQuery);
+  } catch (_) {}
+}
+
+function updateHud() {
+  if (!isBackroomsActive && currentIdx < 0) return;
+  const name = isBackroomsActive ? 'backrooms' : sceneRegistry[currentIdx].name;
+
+  stayToggle.textContent = `stay: ${config.stay ? 'on' : 'off'}`;
+  stayToggle.classList.toggle('active', config.stay);
+  durationToggle.textContent = `timer: ${durations[durationIdx].label}`;
+
+  if (config.stay) {
+    countdownBtn.textContent = `${name} · stay`;
+  } else {
+    const remaining = sceneEndTime - Date.now();
+    countdownBtn.textContent = `${name} · ${formatTime(remaining)}`;
+  }
+
+  const items = sceneGrid.querySelectorAll('.scene-item');
+  items.forEach((btn, idx) => {
+    btn.classList.toggle('active', idx === currentIdx);
+  });
+}
+
+function fadeToScene(getIdx, delayMs) {
+  clearTimeout(fadeTimer);
+  canvas.classList.add('fading');
+  fadeTimer = setTimeout(() => {
+    fadeTimer = null;
+    startScene(getIdx(), true);
+  }, delayMs);
+}
+
+function scheduleNextTransition() {
+  clearTimeout(cycleTimer);
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  if (config.stay) {
+    updateHud();
+    return;
+  }
+
+  const durMs = durations[durationIdx].ms;
+  sceneEndTime = Date.now() + durMs;
+  updateHud();
+
+  cycleTimer = setTimeout(() => {
+    fadeToScene(() => pickNextIndex(sceneRegistry.length, currentIdx), 800);
+  }, durMs);
+}
+
+function startScene(idx, updateUrl = false) {
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  isBackroomsActive = false;
+  lightModeBtn.disabled = false;
+  lightModeBtn.style.opacity = '';
+  lightModeBtn.style.pointerEvents = '';
+  currentIdx = idx;
+  try {
+    sessionStorage.setItem('geg_all_bg_idx', String(idx));
+  } catch (_) {}
+
+  runner.resetCanvas();
+  sceneRegistry[idx].fn();
+
+  if (updateUrl) {
+    syncUrlState();
+  }
+  scheduleNextTransition();
+}
+
+function startBackroomsEasterEgg() {
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  isBackroomsActive = true;
+  isLightMode = false;
+  lightConfirmState = 0;
+  document.documentElement.classList.remove('light');
+  document.documentElement.classList.add('dark');
+  lightModeBtn.textContent = 'light mode';
+  lightModeBtn.disabled = true;
+  lightModeBtn.style.opacity = '0.35';
+  lightModeBtn.style.pointerEvents = 'none';
+
+  currentIdx = -1;
+  runner.resetCanvas();
+  sceneBackroomsWalkShader();
+  scheduleNextTransition();
+}
+
+sceneRegistry.forEach((scene, idx) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'scene-item';
+  btn.textContent = scene.name;
+  btn.addEventListener('click', () => {
+    if (idx === currentIdx) return;
+    fadeToScene(() => idx, 350);
+  });
+  sceneGrid.appendChild(btn);
+});
+
+countdownBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = settingsPanel.classList.toggle('open');
+  countdownBtn.classList.toggle('open', isOpen);
+});
+
+settingsPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+});
+
+document.addEventListener('click', () => {
+  settingsPanel.classList.remove('open');
+  countdownBtn.classList.remove('open');
+});
+
+stayToggle.addEventListener('click', () => {
+  config.stay = !config.stay;
+  syncUrlState();
+  scheduleNextTransition();
+});
+
+durationToggle.addEventListener('click', () => {
+  durationIdx = (durationIdx + 1) % durations.length;
+  if (config.stay) {
+    config.stay = false;
+    syncUrlState();
+  }
+  scheduleNextTransition();
+});
+
+nextBtn.addEventListener('click', () => {
+  fadeToScene(() => pickNextIndex(sceneRegistry.length, currentIdx), 350);
+});
+
+// Bottom-left 20-line sliding section & launch sequence
+(function initIncariSection() {
+  const openBtn = document.getElementById('incari-open-btn');
+  const overlay = document.getElementById('incari-overlay');
+  const slicesEl = document.getElementById('incari-slices');
+  const statusEl = document.getElementById('incari-status');
+  const closeBtn = document.getElementById('incari-close-btn');
+
+  const step1Box = document.getElementById('incari-step1');
+  const step2Box = document.getElementById('incari-step2');
+  const s1Tag = document.getElementById('incari-s1-tag');
+  const s2Tag = document.getElementById('incari-s2-tag');
+  const open1Btn = document.getElementById('incari-open-1');
+  const ack1Btn = document.getElementById('incari-ack-1');
+  const open2Btn = document.getElementById('incari-open-2');
+  const ack2Btn = document.getElementById('incari-ack-2');
+
+  if (!openBtn || !overlay || !slicesEl || !closeBtn) return;
+
+  const SLICE_COUNT = 20;
+  const URL_1 = 'https://pc.notgreg.space:24454/';
+  const URL_2 = 'https://pc.notgreg.space:8081/';
+  const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust?p=g&n=g';
+  const slices = [];
+
+  for (let i = 0; i < SLICE_COUNT; i++) {
+    const s = document.createElement('div');
+    s.className = 'incari-slice';
+    slicesEl.appendChild(s);
+    slices.push(s);
+  }
+
+  let isOpen = false;
+  let tab1 = null;
+  let tab2 = null;
+  let openTimer = null;
+  let closeTimer = null;
+
+  function resetStepsState() {
+    statusEl.textContent = 'incari · accept both warnings';
+    step1Box.classList.remove('done', 'locked');
+    step2Box.classList.add('locked');
+    step2Box.classList.remove('done');
+    s1Tag.textContent = 'pending';
+    s2Tag.textContent = 'locked';
+    open1Btn.disabled = false;
+    ack1Btn.disabled = true;
+    open2Btn.disabled = true;
+    ack2Btn.disabled = true;
+    tab1 = null;
+    tab2 = null;
+  }
+
+  function openSection() {
+    if (isOpen) return;
+    isOpen = true;
+    clearTimeout(closeTimer);
+    resetStepsState();
+
+    for (let i = 0; i < SLICE_COUNT; i++) {
+      slices[i].style.transitionDelay = `${(SLICE_COUNT - 1 - i) * 32}ms`;
+    }
+
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+    void overlay.offsetWidth;
+    overlay.classList.add('open');
+
+    openTimer = setTimeout(() => {
+      if (!isOpen) return;
+      overlay.classList.add('ready');
+    }, SLICE_COUNT * 32 + 260);
+  }
+
+  function closeSection() {
+    if (!isOpen) return;
+    isOpen = false;
+    clearTimeout(openTimer);
+    overlay.classList.remove('ready');
+
+    for (let i = 0; i < SLICE_COUNT; i++) {
+      slices[i].style.transitionDelay = `${i * 22}ms`;
+    }
+    overlay.classList.remove('open');
+
+    closeTimer = setTimeout(() => {
+      if (isOpen) return;
+      overlay.classList.remove('active');
+      overlay.setAttribute('aria-hidden', 'true');
+    }, SLICE_COUNT * 22 + 540);
+  }
+
+  openBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSection();
+  });
+
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeSection();
+  });
+
+  open1Btn.addEventListener('click', () => {
+    tab1 = window.open(URL_1, '_blank');
+    s1Tag.textContent = 'opened — accept warning';
+    ack1Btn.disabled = false;
+  });
+
+  ack1Btn.addEventListener('click', () => {
+    try { if (tab1 && !tab1.closed) tab1.close(); } catch (err) {}
+    step1Box.classList.add('done');
+    s1Tag.textContent = 'accepted';
+    open1Btn.disabled = true;
+    ack1Btn.disabled = true;
+
+    step2Box.classList.remove('locked');
+    s2Tag.textContent = 'pending';
+    open2Btn.disabled = false;
+  });
+
+  open2Btn.addEventListener('click', () => {
+    tab2 = window.open(URL_2, '_blank');
+    s2Tag.textContent = 'opened — accept warning';
+    ack2Btn.disabled = false;
+  });
+
+  ack2Btn.addEventListener('click', () => {
+    try { if (tab2 && !tab2.closed) tab2.close(); } catch (err) {}
+    step2Box.classList.add('done');
+    s2Tag.textContent = 'accepted';
+    open2Btn.disabled = true;
+    ack2Btn.disabled = true;
+
+    statusEl.textContent = 'incari · launching minecraft...';
+    window.open(RUST_URL, '_blank');
+  });
+})();
+
+setInterval(updateHud, 500);
+
+let initialIdx = -1;
+if (config.requestedName) {
+  initialIdx = sceneRegistry.findIndex((s) => s.name === config.requestedName);
+}
+if (initialIdx === -1) {
+  let lastIdx = -1;
+  try {
+    lastIdx = parseInt(sessionStorage.getItem('geg_all_bg_idx') || '-1', 10);
+  } catch (_) {}
+  initialIdx = pickNextIndex(sceneRegistry.length, lastIdx);
+}
+
+if (config.requestedName === 'backrooms' || (!config.requestedName && Math.random() < 0.01)) {
+  startBackroomsEasterEgg();
+} else {
+  startScene(initialIdx, Boolean(config.requestedName || config.stay));
+}
