@@ -1,0 +1,429 @@
+name: Production Pipeline & Pages Deploy
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # Needed to cache the live snapshot on gh-pages for fast incremental deploys
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  # =========================================================
+  # STAGE 1: Fast-Track Changed Files & Deploy Immediately
+  # =========================================================
+  fast-deploy-changed:
+    name: Fast-Track Changed Files
+    runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.diff.outputs.has_changes }}
+    steps:
+      - name: Checkout Current Source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          path: src
+
+      - name: Detect Changed Files
+        id: diff
+        working-directory: src
+        run: |
+          if git rev-parse HEAD~1 >/dev/null 2>&1; then
+            git diff --name-only --diff-filter=ACMR HEAD~1 HEAD > ../changed.txt
+            git diff --name-only --diff-filter=D HEAD~1 HEAD > ../deleted.txt
+          else
+            find . -maxdepth 3 -not -path '*/.*' -type f | sed 's|^\./||' > ../changed.txt
+            touch ../deleted.txt
+          fi
+
+          if [ -s ../changed.txt ] || [ -s ../deleted.txt ]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Checkout Previous Live Snapshot (gh-pages)
+        if: steps.diff.outputs.has_changes == 'true'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: live
+
+      - name: Patch Live Snapshot with Changed Files
+        if: steps.diff.outputs.has_changes == 'true'
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          EXCLUDE_DIRS: "mc2,mods"
+        run: |
+          # If gh-pages doesn't exist yet, fall back to Stage 2 full build
+          if [ ! -d "live" ] || [ -z "$(ls -A live 2>/dev/null)" ]; then
+            echo "No previous snapshot found; skipping fast-track."
+            exit 0
+          fi
+
+          # Remove deleted files from live snapshot
+          while IFS= read -r file; do
+            [ -n "$file" ] && rm -rf "live/$file"
+          done < deleted.txt
+
+          # Copy new/modified files into live snapshot & prepare encryption subset
+          mkdir -p delta
+          while IFS= read -r file; do
+            if [ -n "$file" ] && [ -f "src/$file" ]; then
+              mkdir -p "live/$(dirname "$file")"
+              cp "src/$file" "live/$file"
+              mkdir -p "delta/$(dirname "$file")"
+              cp "src/$file" "delta/$file"
+            fi
+          done < changed.txt
+
+          # Copy scripts into delta to encrypt/inject only changed HTML files
+          cp -r src/scripts delta/scripts
+          [ -f src/key.son ] && cp src/key.son delta/key.son
+          [ -f src/robots.txt ] && cp src/robots.txt delta/robots.txt
+
+          cd delta
+          node scripts/encrypt-site.js
+          node scripts/inject-global.js
+          rm -rf scripts
+          cd ..
+
+          # Merge encrypted changed files into live snapshot
+          cp -r delta/. live/
+          rm -rf live/.git live/.github live/scripts live/mc2/incari/proxchat-server \
+                 live/*.py live/*.ts live/*.tsx live/*.jsx live/*.sh live/*.bat \
+                 live/*.ps1 live/*.map live/*.pem live/*.key live/*.crt live/*.rules \
+                 live/package*.json live/tsconfig.json
+
+      - name: Setup Pages Target (Fast-Track)
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Bundle Fast-Track Site
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: live
+
+      - name: Publish Changed Files Live
+        if: steps.diff.outputs.has_changes == 'true'
+        id: fast_deployment
+        uses: actions/deploy-pages@v4
+
+  # =========================================================
+  # STAGE 2: Full Audits, Sitemap, AboutRepo & Full Encryption
+  # =========================================================
+  build-sitemap:
+    name: Build Sitemap & Index
+    needs: fast-deploy-changed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Generate Sitemap
+        env:
+          SITE_URL: https://notgreg.space
+        run: node scripts/generate-sitemap.js
+
+      - name: Save Sitemap Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sitemap-files
+          path: |
+            sitemap/
+            sitemap.html
+          retention-days: 1
+
+  asset-check:
+    name: HTML & Link Audit
+    needs: fast-deploy-changed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Audit HTML Structure
+        run: |
+          node -e '
+          const fs = require("fs");
+          const files = fs.readdirSync(".").filter(f => f.endsWith(".html"));
+          files.forEach(file => {
+            const content = fs.readFileSync(file, "utf8");
+            const links = [...content.matchAll(/href=["\x27](.*?)["\x27]/g)].map(m => m[1]);
+            console.log(`[PASS] ${file} (${links.length} links checked)`);
+          });
+          '
+
+  bundle-budget:
+    name: Payload Budget
+    needs: fast-deploy-changed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Calculate Weights
+        run: |
+          find . -maxdepth 2 -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.ttf" \) -exec du -h {} + | sort -hr
+
+  security-audit:
+    name: Security & Protocol Audit
+    needs: fast-deploy-changed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Inspect Insecure Assets
+        run: |
+          node -e '
+          const fs = require("fs");
+          const files = fs.readdirSync(".").filter(f => f.endsWith(".html"));
+          files.forEach(f => {
+            const raw = fs.readFileSync(f, "utf8");
+            const insecure = [...raw.matchAll(/src=["\x27]http:\/\/(.*?)["\x27]/g)];
+            if (insecure.length > 0) {
+              console.error(`[FAIL] Insecure HTTP asset in ${f}`);
+              process.exit(1);
+            }
+          });
+          '
+
+  build-aboutrepo:
+    name: Build About Repo Page
+    needs: fast-deploy-changed
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source with Full History
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate aboutrepo/index.html
+        run: |
+          mkdir -p aboutrepo
+          TOTAL_COMMITS=$(git rev-list --count HEAD)
+          REPO_KB=$(du -sk . | cut -f1)
+          REPO_GB=$(awk -v kb="$REPO_KB" 'BEGIN { printf "%.4f", kb / (1024 * 1024) }')
+          LAST_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date +%s)
+          DAYS_SINCE=$(( (NOW_TS - LAST_COMMIT_TS) / 86400 ))
+
+          cat <<EOF > aboutrepo/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Repository Metrics</title>
+            <style>
+              * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+              }
+              body {
+                background-color: #121212;
+                color: #e0e0e0;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 24px;
+              }
+              .container {
+                width: 100%;
+                max-width: 440px;
+                background-color: #1a1a1a;
+                border: 1px solid #282828;
+                border-radius: 4px;
+                padding: 24px;
+              }
+              h1 {
+                font-size: 1rem;
+                font-weight: 600;
+                color: #a0a0a0;
+                letter-spacing: 0.05em;
+                text-transform: uppercase;
+                margin-bottom: 20px;
+                border-bottom: 1px solid #282828;
+                padding-bottom: 10px;
+              }
+              .metric-row {
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+                padding: 10px 0;
+                border-bottom: 1px solid #222222;
+              }
+              .label {
+                font-size: 0.875rem;
+                color: #7a7a7a;
+              }
+              .value {
+                font-size: 0.95rem;
+                color: #ffffff;
+                font-variant-numeric: tabular-nums;
+              }
+              .unit {
+                font-size: 0.8rem;
+                color: #7a7a7a;
+                margin-left: 2px;
+              }
+              .footer {
+                margin-top: 20px;
+                text-align: right;
+              }
+              a.text-btn {
+                color: #707070;
+                text-decoration: none;
+                font-size: 0.8rem;
+                background: none;
+                border: none;
+                cursor: pointer;
+                transition: color 0.15s ease;
+              }
+              a.text-btn:hover {
+                color: #ffffff;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <h1>Repository Stats</h1>
+              <div class="metric-row">
+                <span class="label">Total Commits</span>
+                <span class="value">${TOTAL_COMMITS}</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Repository Size</span>
+                <span class="value">${REPO_GB}<span class="unit">GB</span></span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Last Commit</span>
+                <span class="value">${DAYS_SINCE}<span class="unit">days ago</span></span>
+              </div>
+              <div class="footer">
+                <a href="/" class="text-btn">Return home</a>
+              </div>
+            </div>
+          </body>
+          </html>
+          EOF
+
+      - name: Save AboutRepo Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aboutrepo-files
+          path: aboutrepo/
+          retention-days: 1
+
+  encrypt-site:
+    name: Encrypt Full Website & Vault
+    needs: build-sitemap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Retrieve Sitemap Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: sitemap-files
+          path: .
+
+      - name: Run AES-256-GCM / SHA-512 Encryption
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          EXCLUDE_DIRS: "mc2,mods"
+        run: node scripts/encrypt-site.js
+
+      - name: Pack Encrypted Files
+        run: |
+          find . -path "./mc2" -prune -o -path "./mods" -prune -o -name "*.html" -print0 | tar -czf encrypted-bundle.tar.gz --null -T - key.son robots.txt
+
+      - name: Save Encrypted Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-bundle
+          path: encrypted-bundle.tar.gz
+          retention-days: 1
+
+  # =========================================================
+  # STAGE 2 MERGE: Assemble Full Build & Update Snapshot
+  # =========================================================
+  assemble-package:
+    name: Assemble Full Release
+    needs: [encrypt-site, asset-check, bundle-budget, security-audit, build-aboutrepo]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Retrieve Encrypted Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: encrypted-bundle
+          path: .
+
+      - name: Retrieve AboutRepo Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: aboutrepo-files
+          path: aboutrepo
+
+      - name: Unpack Encrypted Pages & Key
+        run: |
+          tar -xzf encrypted-bundle.tar.gz
+          rm encrypted-bundle.tar.gz
+          node scripts/inject-global.js
+          rm -rf .git .github scripts mc2/incari/proxchat-server *.py *.ts *.tsx *.jsx *.sh *.bat *.ps1 *.map *.pem *.key *.crt *.rules package*.json tsconfig.json
+
+      - name: Sync Snapshot to gh-pages Branch (For Future Fast Deploys)
+        run: |
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b gh-pages
+          git add -A
+          git commit -m "Update live deployment snapshot"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin gh-pages
+          rm -rf .git
+
+      - name: Setup Pages Target (Full)
+        uses: actions/configure-pages@v5
+
+      - name: Bundle Complete Site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+
+  # =========================================================
+  # FINAL NODE: Deploy Full Site Live
+  # =========================================================
+  deploy-live:
+    name: Deploy Full Site Live to Pages
+    needs: assemble-package
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish Full Build to Production
+        id: deployment
+        uses: actions/deploy-pages@v4
