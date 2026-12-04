@@ -7,223 +7,1964 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            surface: '#161618',
-            muted: '#8e8e93',
-            darker: '#6e6e73',
-            bright: '#f5f5f7',
-          },
-          borderRadius: {
-            subtle: '3px',
-          }
-        }
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #161618;
+      color: #8e8e93;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    ::selection {
+      background-color: #2c2c2e;
+      color: #f5f5f7;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 1;
+      transition: opacity 0.8s ease;
+    }
+    canvas.fading {
+      opacity: 0;
+    }
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(circle at center, rgba(22, 22, 24, 0.35) 0%, rgba(22, 22, 24, 0.88) 100%);
+    }
+
+    /* Right-Edge Delete / Hide Drop Zone */
+    .delete-zone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 136px;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-left: 1px dashed #27272a;
+      background: linear-gradient(90deg, rgba(22, 22, 24, 0) 0%, rgba(22, 22, 24, 0.88) 100%);
+      color: #6e6e73;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateX(24px);
+      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .delete-zone.visible {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .delete-zone.armed {
+      border-left: 1px solid #ef4444;
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.04) 0%, rgba(239, 68, 68, 0.18) 100%);
+      color: #fca5a5;
+    }
+    .delete-zone-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      text-transform: lowercase;
+    }
+
+    /* Center Hero Layout */
+    .center-stage {
+      position: relative;
+      z-index: 10;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 24px;
+      pointer-events: none;
+    }
+    @media (min-width: 640px) {
+      .center-stage {
+        padding: 0 48px;
       }
-    };
-  </script>
+    }
+    main {
+      max-width: 32rem;
+      width: 100%;
+      pointer-events: none;
+    }
+    .hero-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    /* Shared Draggable Item Styling */
+    .draggable-item {
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+      position: relative;
+      z-index: 18;
+      display: inline-block;
+      transform-origin: center center;
+      will-change: transform;
+      pointer-events: auto;
+      transition: color 0.15s ease, opacity 0.2s ease;
+    }
+    .draggable-item.dragging {
+      cursor: grabbing;
+      z-index: 30;
+    }
+    .draggable-item.armed-delete {
+      color: #fca5a5 !important;
+      opacity: 0.72;
+    }
+    .draggable-item.hidden-item {
+      display: none;
+    }
+
+    .welcome-slot {
+      min-height: 4.5rem;
+      display: flex;
+      align-items: center;
+    }
+    @media (min-width: 640px) {
+      .welcome-slot {
+        min-height: 6rem;
+      }
+    }
+    @media (min-width: 768px) {
+      .welcome-slot {
+        min-height: 8rem;
+      }
+    }
+
+    h1#welcome-heading {
+      font-size: 4.5rem;
+      font-weight: 300;
+      letter-spacing: -0.05em;
+      color: #f5f5f7;
+      line-height: 1;
+    }
+    h1#welcome-heading:hover {
+      color: #ffffff;
+    }
+    @media (min-width: 640px) {
+      h1#welcome-heading {
+        font-size: 6rem;
+      }
+    }
+    @media (min-width: 768px) {
+      h1#welcome-heading {
+        font-size: 8rem;
+      }
+    }
+
+    .subtitle-group {
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    h2#domain-heading {
+      font-size: 1rem;
+      font-weight: 400;
+      color: #d1d1d6;
+      letter-spacing: -0.025em;
+    }
+    h2#domain-heading:hover {
+      color: #f5f5f7;
+    }
+    @media (min-width: 640px) {
+      h2#domain-heading {
+        font-size: 1.125rem;
+      }
+    }
+    .desc {
+      font-size: 0.875rem;
+      color: #8e8e93;
+      line-height: 1.625;
+      max-width: 28rem;
+      font-weight: 400;
+    }
+    .desc:hover {
+      color: #d1d1d6;
+    }
+
+    /* Non-draggable Sitemap Navigation */
+    nav {
+      padding-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.75rem;
+      pointer-events: auto;
+      user-select: none;
+    }
+    @media (min-width: 640px) {
+      nav {
+        font-size: 0.875rem;
+      }
+    }
+    nav a {
+      display: inline-block;
+      text-decoration: none;
+      border-radius: 3px;
+      color: #6e6e73;
+      opacity: 1;
+      transform-origin: center center;
+      will-change: transform;
+      transition: color 0.2s ease, opacity 0.35s ease;
+      cursor: pointer;
+    }
+    nav a:hover {
+      color: #f5f5f7;
+    }
+    nav a.dimmed {
+      opacity: 0.2;
+    }
+    nav a.dimmed:hover {
+      opacity: 0.45;
+    }
+    nav a.solo-centered {
+      opacity: 1;
+      color: #d1d1d6;
+    }
+    nav a.solo-centered:hover {
+      color: #f5f5f7;
+    }
+
+    /* Bottom-right HUD & Settings */
+    .hud-wrapper {
+      position: fixed;
+      right: 18px;
+      bottom: 16px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+      user-select: none;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .settings-panel {
+      background-color: rgba(22, 22, 24, 0.92);
+      border: 1px solid #27272a;
+      border-radius: 3px;
+      padding: 12px 14px;
+      width: 268px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      backdrop-filter: blur(6px);
+    }
+    .settings-panel.open {
+      display: flex;
+    }
+    .panel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #71717a;
+      border-bottom: 1px solid #222226;
+      padding-bottom: 8px;
+    }
+    .panel-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .text-btn {
+      background: none;
+      border: none;
+      color: #71717a;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+      transition: color 0.15s ease;
+    }
+    .text-btn:hover,
+    .text-btn.active {
+      color: #f4f4f5;
+    }
+    .scene-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px 12px;
+      padding-top: 2px;
+    }
+    .scene-item {
+      text-align: left;
+      background: none;
+      border: none;
+      color: #6e6e73;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 2px 0;
+      transition: color 0.15s ease;
+    }
+    .scene-item:hover {
+      color: #d4d4d8;
+    }
+    .scene-item.active {
+      color: #f5f5f7;
+    }
+    .scene-item.active::before {
+      content: "> ";
+      color: #71717a;
+    }
+    .countdown-trigger {
+      background: none;
+      border: none;
+      color: #6e6e73;
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      padding: 2px 4px;
+      transition: color 0.15s ease;
+    }
+    .countdown-trigger:hover,
+    .countdown-trigger.open {
+      color: #f5f5f7;
+    }
+  </style>
 </head>
-<body class="bg-[#161618] text-[#8e8e93] font-sans antialiased selection:bg-[#2c2c2e] selection:text-[#f5f5f7] overflow-hidden m-0 p-0">
+<body>
+  <canvas id="c"></canvas>
+  <div class="vignette"></div>
 
-  <canvas id="bg-canvas" class="fixed inset-0 w-full h-full block pointer-events-none z-0"></canvas>
+  <!-- Right-edge hide drop zone -->
+  <div id="delete-zone" class="delete-zone">
+    <span id="delete-zone-label" class="delete-zone-label">drag here to hide</span>
+  </div>
 
-  <div class="fixed inset-0 pointer-events-none z-0 bg-[radial-gradient(circle_at_center,rgba(22,22,24,0.35)_0%,rgba(22,22,24,0.88)_100%)]"></div>
-
-  <div class="relative z-10 h-screen w-screen flex items-center justify-center px-6 sm:px-12">
-
-    <main class="max-w-lg w-full">
-      <div class="space-y-4">
-        <h1 class="text-7xl sm:text-8xl md:text-9xl font-light tracking-tighter text-[#f5f5f7] leading-none select-none">
-          Welcome
-        </h1>
-
-        <div class="space-y-2 pt-2">
-          <h2 class="text-base sm:text-lg font-normal text-[#d1d1d6] tracking-tight">
-            geg.zone
-          </h2>
-          <p class="text-sm text-[#8e8e93] leading-relaxed max-w-md font-normal">
-            Greg's shorter link
-          </p>
+  <div class="center-stage">
+    <main>
+      <div class="hero-stack">
+        <div class="welcome-slot">
+          <h1 id="welcome-heading" class="draggable-item" title="Grab to drag around or pull right to hide">Welcome</h1>
         </div>
 
-        <nav aria-label="Error navigation" class="pt-4 flex flex-wrap items-center gap-6 text-xs sm:text-sm">
-          <a href="https://geg.zone/sitemap" class="no-underline rounded-[3px] text-[#6e6e73] hover:text-[#f5f5f7] transition-colors duration-200 cursor-pointer">
-            Sitemap
-          </a>
+        <div class="subtitle-group">
+          <h2 id="domain-heading" class="draggable-item" title="Grab to drag around or pull right to hide">geg.zone</h2>
+          <p id="desc-heading" class="desc draggable-item" title="Grab to drag around or pull right to hide">Greg's shorter link</p>
+        </div>
+
+        <nav aria-label="Navigation">
+          <a id="sitemap-link" href="https://geg.zone/sitemap" draggable="false">Sitemap</a>
         </nav>
       </div>
     </main>
   </div>
 
+  <div class="hud-wrapper">
+    <div id="settings-panel" class="settings-panel">
+      <div class="panel-row">
+        <button id="stay-toggle" type="button" class="text-btn">stay: off</button>
+        <button id="duration-toggle" type="button" class="text-btn">timer: 1.5m</button>
+        <button id="next-btn" type="button" class="text-btn">next</button>
+      </div>
+      <div class="panel-row">
+        <button id="welcome-toggle" type="button" class="text-btn active">welcome: on</button>
+        <button id="domain-toggle" type="button" class="text-btn active">domain: on</button>
+        <button id="desc-toggle" type="button" class="text-btn active">desc: on</button>
+      </div>
+      <div class="panel-row">
+        <span style="color:#52525b;">layout</span>
+        <button id="reset-all-btn" type="button" class="text-btn">reset all</button>
+      </div>
+      <div id="scene-grid" class="scene-grid"></div>
+    </div>
+
+    <button id="countdown-btn" type="button" class="countdown-trigger" title="Click for background settings">
+      loading...
+    </button>
+  </div>
+
   <script>
     (function () {
-      const canvas = document.getElementById('bg-canvas');
-      const ctx = canvas.getContext('2d');
+      let canvas = document.getElementById('c');
+      const countdownBtn = document.getElementById('countdown-btn');
+      const settingsPanel = document.getElementById('settings-panel');
+      const stayToggle = document.getElementById('stay-toggle');
+      const durationToggle = document.getElementById('duration-toggle');
+      const nextBtn = document.getElementById('next-btn');
+      const sceneGrid = document.getElementById('scene-grid');
 
-      let width = 0;
-      let height = 0;
-      let dpr = 1;
-      let particles = [];
+      const sitemapLink = document.getElementById('sitemap-link');
+      const deleteZone = document.getElementById('delete-zone');
+      const deleteZoneLabel = document.getElementById('delete-zone-label');
+      const resetAllBtn = document.getElementById('reset-all-btn');
 
-      const pointer = {
-        x: -9999,
-        y: -9999,
-        targetX: -9999,
-        targetY: -9999,
-        active: false
+      // Sitemap spring-damped center state when everything else is hidden
+      const sitemapState = {
+        currentX: 0,
+        currentY: 0,
+        targetX: 0,
+        targetY: 0,
+        tiltX: 0,
+        tiltY: 0,
+        tiltZ: 0
       };
 
-      function resizeCanvas() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        canvas.style.width = width + 'px';
-        canvas.style.height = height + 'px';
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Draggable items registry
+      const draggables = [
+        {
+          id: 'welcome',
+          el: document.getElementById('welcome-heading'),
+          toggleBtn: document.getElementById('welcome-toggle'),
+          label: 'welcome',
+          visible: true,
+          currentX: 0,
+          currentY: 0,
+          targetX: 0,
+          targetY: 0,
+          tiltX: 0,
+          tiltY: 0,
+          tiltZ: 0
+        },
+        {
+          id: 'domain',
+          el: document.getElementById('domain-heading'),
+          toggleBtn: document.getElementById('domain-toggle'),
+          label: 'domain',
+          visible: true,
+          currentX: 0,
+          currentY: 0,
+          targetX: 0,
+          targetY: 0,
+          tiltX: 0,
+          tiltY: 0,
+          tiltZ: 0
+        },
+        {
+          id: 'desc',
+          el: document.getElementById('desc-heading'),
+          toggleBtn: document.getElementById('desc-toggle'),
+          label: 'desc',
+          visible: true,
+          currentX: 0,
+          currentY: 0,
+          targetX: 0,
+          targetY: 0,
+          tiltX: 0,
+          tiltY: 0,
+          tiltZ: 0
+        }
+      ];
 
-        initParticles();
+      let activeDragItem = null;
+      let isArmedForDelete = false;
+      let dragStartPointerX = 0;
+      let dragStartPointerY = 0;
+      let dragStartTargetX = 0;
+      let dragStartTargetY = 0;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
       }
 
-      function initParticles() {
-        particles = [];
-        const area = width * height;
-        const count = Math.min(Math.max(Math.floor(area / 14000), 36), 110);
+      function computeSitemapTarget() {
+        const allGone = draggables.every((d) => !d.visible);
+        if (!allGone) {
+          sitemapState.targetX = 0;
+          sitemapState.targetY = 0;
+          return;
+        }
 
-        for (let i = 0; i < count; i++) {
-          particles.push({
-            x: Math.random() * width,
-            y: Math.random() * height,
-            vx: (Math.random() - 0.5) * 0.35,
-            vy: (Math.random() - 0.5) * 0.35,
-            size: Math.random() * 1.4 + 0.8,
-            alpha: Math.random() * 0.35 + 0.15
-          });
+        // Measure Sitemap's natural layout center by subtracting its current translation
+        const rect = sitemapLink.getBoundingClientRect();
+        const baseCenterX = rect.left - sitemapState.currentX + rect.width * 0.5;
+        const baseCenterY = rect.top - sitemapState.currentY + rect.height * 0.5;
+
+        sitemapState.targetX = window.innerWidth * 0.5 - baseCenterX;
+        sitemapState.targetY = window.innerHeight * 0.5 - baseCenterY;
+      }
+
+      function syncItemsUI() {
+        const welcomeItem = draggables[0];
+        const allGone = draggables.every((d) => !d.visible);
+
+        // When everything else is gone, Sitemap moves to center and becomes prominent;
+        // otherwise if only Welcome is hidden, Sitemap dims to 20% opacity.
+        sitemapLink.classList.toggle('solo-centered', allGone);
+        sitemapLink.classList.toggle('dimmed', !welcomeItem.visible && !allGone);
+
+        for (const item of draggables) {
+          item.el.classList.toggle('hidden-item', !item.visible);
+          item.toggleBtn.textContent = `${item.label}: ${item.visible ? 'on' : 'off'}`;
+          item.toggleBtn.classList.toggle('active', item.visible);
+        }
+
+        computeSitemapTarget();
+      }
+
+      // Physics loop for all draggable text items + Sitemap glide-to-center
+      function animateDraggablesPhysics() {
+        for (const item of draggables) {
+          if (!item.visible) continue;
+
+          const isBeingDragged = activeDragItem === item;
+          const dx = item.targetX - item.currentX;
+          const dy = item.targetY - item.currentY;
+
+          // Exponential ease-out: slows down smoothly as it nears the cursor
+          const followFactor = isBeingDragged ? 0.14 : 0.11;
+          item.currentX += dx * followFactor;
+          item.currentY += dy * followFactor;
+
+          const desiredTiltZ = clamp(dx * 0.085, -14, 14);
+          const desiredTiltX = clamp(-dy * 0.09, -16, 16);
+          const desiredTiltY = clamp(dx * 0.09, -16, 16);
+
+          item.tiltZ += (desiredTiltZ - item.tiltZ) * 0.16;
+          item.tiltX += (desiredTiltX - item.tiltX) * 0.16;
+          item.tiltY += (desiredTiltY - item.tiltY) * 0.16;
+
+          if (
+            Math.abs(dx) > 0.02 ||
+            Math.abs(dy) > 0.02 ||
+            Math.abs(item.tiltZ) > 0.02 ||
+            Math.abs(item.tiltX) > 0.02
+          ) {
+            item.el.style.transform =
+              `translate3d(${item.currentX.toFixed(2)}px, ${item.currentY.toFixed(2)}px, 0px) ` +
+              `perspective(650px) rotateX(${item.tiltX.toFixed(2)}deg) rotateY(${item.tiltY.toFixed(2)}deg) rotateZ(${item.tiltZ.toFixed(2)}deg)`;
+          } else {
+            item.currentX = item.targetX;
+            item.currentY = item.targetY;
+            item.tiltZ = 0;
+            item.tiltX = 0;
+            item.tiltY = 0;
+            item.el.style.transform = `translate3d(${item.currentX}px, ${item.currentY}px, 0px)`;
+          }
+        }
+
+        // Animate Sitemap with identical spring-damped follow + velocity tilt
+        const sdx = sitemapState.targetX - sitemapState.currentX;
+        const sdy = sitemapState.targetY - sitemapState.currentY;
+
+        sitemapState.currentX += sdx * 0.11;
+        sitemapState.currentY += sdy * 0.11;
+
+        const sDesiredTiltZ = clamp(sdx * 0.085, -14, 14);
+        const sDesiredTiltX = clamp(-sdy * 0.09, -16, 16);
+        const sDesiredTiltY = clamp(sdx * 0.09, -16, 16);
+
+        sitemapState.tiltZ += (sDesiredTiltZ - sitemapState.tiltZ) * 0.16;
+        sitemapState.tiltX += (sDesiredTiltX - sitemapState.tiltX) * 0.16;
+        sitemapState.tiltY += (sDesiredTiltY - sitemapState.tiltY) * 0.16;
+
+        if (
+          Math.abs(sdx) > 0.02 ||
+          Math.abs(sdy) > 0.02 ||
+          Math.abs(sitemapState.tiltZ) > 0.02 ||
+          Math.abs(sitemapState.tiltX) > 0.02
+        ) {
+          sitemapLink.style.transform =
+            `translate3d(${sitemapState.currentX.toFixed(2)}px, ${sitemapState.currentY.toFixed(2)}px, 0px) ` +
+            `perspective(650px) rotateX(${sitemapState.tiltX.toFixed(2)}deg) rotateY(${sitemapState.tiltY.toFixed(2)}deg) rotateZ(${sitemapState.tiltZ.toFixed(2)}deg)`;
+        } else {
+          sitemapState.currentX = sitemapState.targetX;
+          sitemapState.currentY = sitemapState.targetY;
+          sitemapState.tiltZ = 0;
+          sitemapState.tiltX = 0;
+          sitemapState.tiltY = 0;
+          sitemapLink.style.transform = `translate3d(${sitemapState.currentX}px, ${sitemapState.currentY}px, 0px)`;
+        }
+
+        if (activeDragItem) {
+          const rect = activeDragItem.el.getBoundingClientRect();
+          const rightEdge = rect.right;
+          const vw = window.innerWidth;
+
+          const showZone = lastPointerX > vw * 0.68 || rightEdge > vw * 0.78;
+          deleteZone.classList.toggle('visible', showZone);
+
+          const armed = lastPointerX >= vw - 136 || rightEdge >= vw - 72;
+          isArmedForDelete = armed;
+          deleteZone.classList.toggle('armed', armed);
+          activeDragItem.el.classList.toggle('armed-delete', armed);
+          deleteZoneLabel.textContent = armed ? 'release to hide' : 'drag here to hide';
+        }
+
+        requestAnimationFrame(animateDraggablesPhysics);
+      }
+      requestAnimationFrame(animateDraggablesPhysics);
+
+      window.addEventListener('resize', computeSitemapTarget);
+
+      draggables.forEach((item) => {
+        item.el.addEventListener('pointerdown', (e) => {
+          if (!item.visible) return;
+          if (e.button !== undefined && e.button !== 0) return;
+
+          activeDragItem = item;
+          isArmedForDelete = false;
+          item.el.classList.add('dragging');
+
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+          dragStartPointerX = clientX;
+          dragStartPointerY = clientY;
+          lastPointerX = clientX;
+          lastPointerY = clientY;
+          dragStartTargetX = item.targetX;
+          dragStartTargetY = item.targetY;
+
+          if (e.pointerId !== undefined && item.el.setPointerCapture) {
+            try { item.el.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+        });
+
+        item.toggleBtn.addEventListener('click', () => {
+          item.visible = !item.visible;
+          if (item.visible) {
+            item.currentX = 0;
+            item.currentY = 0;
+            item.targetX = 0;
+            item.targetY = 0;
+            item.tiltX = 0;
+            item.tiltY = 0;
+            item.tiltZ = 0;
+            item.el.style.transform = 'translate3d(0px, 0px, 0px)';
+          }
+          syncItemsUI();
+        });
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!activeDragItem) return;
+
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        lastPointerX = clientX;
+        lastPointerY = clientY;
+
+        activeDragItem.targetX = dragStartTargetX + (clientX - dragStartPointerX);
+        activeDragItem.targetY = dragStartTargetY + (clientY - dragStartPointerY);
+      }, { passive: true });
+
+      function finishDrag() {
+        if (!activeDragItem) return;
+        const item = activeDragItem;
+        activeDragItem = null;
+        item.el.classList.remove('dragging', 'armed-delete');
+        deleteZone.classList.remove('visible', 'armed');
+
+        if (isArmedForDelete) {
+          isArmedForDelete = false;
+          item.visible = false;
+          syncItemsUI();
         }
       }
 
-      function renderParticles() {
-        const linkDist = 115;
-        const mouseRadius = 140;
+      window.addEventListener('pointerup', finishDrag);
+      window.addEventListener('pointercancel', finishDrag);
 
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          p.x += p.vx;
-          p.y += p.vy;
+      resetAllBtn.addEventListener('click', () => {
+        for (const item of draggables) {
+          if (!item.visible) {
+            item.visible = true;
+            item.currentX = 0;
+            item.currentY = 0;
+            item.el.style.transform = 'translate3d(0px, 0px, 0px)';
+          }
+          item.targetX = 0;
+          item.targetY = 0;
+        }
+        syncItemsUI();
+      });
 
-          if (p.x < -10) p.x = width + 10;
-          if (p.x > width + 10) p.x = -10;
-          if (p.y < -10) p.y = height + 10;
-          if (p.y > height + 10) p.y = -10;
+      // Background Engine & HUD
+      let activeRaf = null;
+      let activeResize = null;
+      let cycleTimer = null;
+      let tickInterval = null;
 
-          if (pointer.active) {
-            const dx = p.x - pointer.x;
-            const dy = p.y - pointer.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < mouseRadius && dist > 0.001) {
-              const push = (1 - dist / mouseRadius) * 0.65;
-              p.x += (dx / dist) * push;
-              p.y += (dy / dist) * push;
+      const durations = [
+        { label: '30s',  ms: 30 * 1000 },
+        { label: '1m',   ms: 60 * 1000 },
+        { label: '1.5m', ms: 90 * 1000 },
+        { label: '3m',   ms: 180 * 1000 },
+        { label: '5m',   ms: 300 * 1000 }
+      ];
+      let durationIdx = 2;
+      let sceneEndTime = 0;
+
+      const sceneRegistry = [
+        { name: 'dither',    fn: sceneBayerDitherShader },
+        { name: 'caustics',  fn: sceneOpticalCausticsShader },
+        { name: 'lorenz',    fn: sceneLorenzAttractor },
+        { name: 'cubes',     fn: sceneIsometricCubeWave },
+        { name: 'aurora',    fn: sceneLiquidAuroraShader },
+        { name: 'glitch',    fn: sceneLetterGlitch },
+        { name: 'dots',      fn: sceneDotGridPulse },
+        { name: 'vortex',    fn: sceneVortexSwirlShader },
+        { name: 'threads',   fn: sceneThreads },
+        { name: 'starfield', fn: sceneDeepStarfield },
+        { name: 'canyon',    fn: sceneCanyonTerrain },
+        { name: 'flow',      fn: sceneCurlFlowField },
+        { name: 'ribbons',   fn: sceneInterferenceRibbons },
+        { name: 'cells',     fn: sceneCellularMembrane }
+      ];
+
+      function parseQueryConfig() {
+        const raw = window.location.search.replace(/^\?/, '');
+        const tokens = raw.split('&').map(t => decodeURIComponent(t).trim().toLowerCase()).filter(Boolean);
+
+        let requestedName = null;
+        let stay = false;
+
+        for (const token of tokens) {
+          if (token === '=stay' || token === 'stay' || token === 'stay=1' || token === 'stay=true') {
+            stay = true;
+            continue;
+          }
+          const cleaned = token.replace(/^(scene|bg|anim)?=/, '').replace(/^=/, '');
+          const match = sceneRegistry.find(s => s.name === cleaned);
+          if (match) {
+            requestedName = match.name;
+          }
+        }
+
+        return { requestedName, stay };
+      }
+
+      const config = parseQueryConfig();
+      let currentIdx = -1;
+
+      function syncUrlState() {
+        if (currentIdx < 0) return;
+        const name = sceneRegistry[currentIdx].name;
+        const newQuery = config.stay ? `?=${name}&?=stay` : `?=${name}`;
+        try {
+          window.history.replaceState(null, '', window.location.pathname + newQuery);
+        } catch (e) {}
+      }
+
+      function formatTime(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function updateHud() {
+        if (currentIdx < 0) return;
+        const name = sceneRegistry[currentIdx].name;
+
+        stayToggle.textContent = `stay: ${config.stay ? 'on' : 'off'}`;
+        stayToggle.classList.toggle('active', config.stay);
+        durationToggle.textContent = `timer: ${durations[durationIdx].label}`;
+
+        if (config.stay) {
+          countdownBtn.textContent = `${name} · stay`;
+        } else {
+          const remaining = sceneEndTime - Date.now();
+          countdownBtn.textContent = `${name} · ${formatTime(remaining)}`;
+        }
+
+        const items = sceneGrid.querySelectorAll('.scene-item');
+        items.forEach((btn, idx) => {
+          btn.classList.toggle('active', idx === currentIdx);
+        });
+      }
+
+      function scheduleNextTransition() {
+        clearTimeout(cycleTimer);
+        if (config.stay) {
+          updateHud();
+          return;
+        }
+
+        const durMs = durations[durationIdx].ms;
+        sceneEndTime = Date.now() + durMs;
+        updateHud();
+
+        cycleTimer = setTimeout(() => {
+          canvas.classList.add('fading');
+          setTimeout(() => {
+            const next = pickNextIndex(currentIdx);
+            startScene(next, true);
+          }, 800);
+        }, durMs);
+      }
+
+      function pickNextIndex(excludeIdx) {
+        let idx = Math.floor(Math.random() * sceneRegistry.length);
+        if (idx === excludeIdx) {
+          idx = (idx + 1) % sceneRegistry.length;
+        }
+        return idx;
+      }
+
+      function resetCanvasElement() {
+        if (activeRaf !== null) {
+          cancelAnimationFrame(activeRaf);
+          activeRaf = null;
+        }
+        if (activeResize) {
+          window.removeEventListener('resize', activeResize);
+          activeResize = null;
+        }
+
+        const fresh = document.createElement('canvas');
+        fresh.id = 'c';
+        canvas.replaceWith(fresh);
+        canvas = fresh;
+      }
+
+      function startScene(idx, updateUrl = false) {
+        currentIdx = idx;
+        try {
+          sessionStorage.setItem('geg_all_bg_idx', String(idx));
+        } catch (e) {}
+
+        resetCanvasElement();
+        sceneRegistry[idx].fn();
+
+        if (updateUrl) {
+          syncUrlState();
+        }
+        scheduleNextTransition();
+      }
+
+      sceneRegistry.forEach((scene, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'scene-item';
+        btn.textContent = scene.name;
+        btn.addEventListener('click', () => {
+          if (idx === currentIdx) return;
+          canvas.classList.add('fading');
+          setTimeout(() => {
+            startScene(idx, true);
+          }, 350);
+        });
+        sceneGrid.appendChild(btn);
+      });
+
+      countdownBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = settingsPanel.classList.toggle('open');
+        countdownBtn.classList.toggle('open', isOpen);
+      });
+
+      settingsPanel.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+
+      document.addEventListener('click', () => {
+        settingsPanel.classList.remove('open');
+        countdownBtn.classList.remove('open');
+      });
+
+      stayToggle.addEventListener('click', () => {
+        config.stay = !config.stay;
+        syncUrlState();
+        scheduleNextTransition();
+      });
+
+      durationToggle.addEventListener('click', () => {
+        durationIdx = (durationIdx + 1) % durations.length;
+        if (config.stay) {
+          config.stay = false;
+          syncUrlState();
+        }
+        scheduleNextTransition();
+      });
+
+      nextBtn.addEventListener('click', () => {
+        canvas.classList.add('fading');
+        setTimeout(() => {
+          const next = pickNextIndex(currentIdx);
+          startScene(next, true);
+        }, 350);
+      });
+
+      tickInterval = setInterval(updateHud, 500);
+
+      let initialIdx = -1;
+      if (config.requestedName) {
+        initialIdx = sceneRegistry.findIndex(s => s.name === config.requestedName);
+      }
+      if (initialIdx === -1) {
+        let lastIdx = -1;
+        try {
+          lastIdx = parseInt(sessionStorage.getItem('geg_all_bg_idx') || '-1', 10);
+        } catch (e) {}
+        initialIdx = pickNextIndex(lastIdx);
+      }
+
+      startScene(initialIdx, Boolean(config.requestedName || config.stay));
+
+      // =========================================================
+      // HELPER: FULLSCREEN 2D CANVAS RESIZE
+      // =========================================================
+      function bind2DCanvas() {
+        const ctx = canvas.getContext('2d');
+        const state = { width: 0, height: 0, dpr: 1 };
+
+        function resize() {
+          state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          state.width = window.innerWidth;
+          state.height = window.innerHeight;
+          canvas.width = Math.floor(state.width * state.dpr);
+          canvas.height = Math.floor(state.height * state.dpr);
+          ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        }
+
+        activeResize = resize;
+        window.addEventListener('resize', resize);
+        resize();
+        return { ctx, state };
+      }
+
+      // =========================================================
+      // HELPER: FULLSCREEN WEBGL FRAGMENT SHADER RUNNER
+      // =========================================================
+      function runWebGLShader(fragmentSource, fallbackFn) {
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        if (!gl) {
+          fallbackFn();
+          return;
+        }
+
+        function resizeGL() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.floor(window.innerWidth * dpr);
+          canvas.height = Math.floor(window.innerHeight * dpr);
+          gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        activeResize = resizeGL;
+        window.addEventListener('resize', resizeGL);
+        resizeGL();
+
+        const vertSource = `
+          attribute vec2 a_pos;
+          void main() {
+            gl_Position = vec4(a_pos, 0.0, 1.0);
+          }
+        `;
+
+        function compile(type, src) {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            return null;
+          }
+          return s;
+        }
+
+        const vs = compile(gl.VERTEX_SHADER, vertSource);
+        const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+        if (!vs || !fs) {
+          fallbackFn();
+          return;
+        }
+
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+          -1, -1,  1, -1, -1,  1,
+          -1,  1,  1, -1,  1,  1
+        ]), gl.STATIC_DRAW);
+
+        const posLoc = gl.getAttribLocation(prog, 'a_pos');
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+        const uRes = gl.getUniformLocation(prog, 'u_res');
+        const uTime = gl.getUniformLocation(prog, 'u_time');
+        const uSeed = gl.getUniformLocation(prog, 'u_seed');
+        const seedVal = Math.random() * 100.0;
+        const start = performance.now();
+
+        function render(now) {
+          gl.uniform2f(uRes, canvas.width, canvas.height);
+          gl.uniform1f(uTime, (now - start) * 0.001);
+          gl.uniform1f(uSeed, seedVal);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+          activeRaf = requestAnimationFrame(render);
+        }
+        activeRaf = requestAnimationFrame(render);
+      }
+
+      // =========================================================
+      // 1. BAYER 8x8 DITHER WAVE SHADER (WEBGL) [dither]
+      // =========================================================
+      function sceneBayerDitherShader() {
+        const frag = `
+          precision highp float;
+          uniform vec2 u_res;
+          uniform float u_time;
+          uniform float u_seed;
+
+          float bayer8(vec2 p) {
+            vec2 P = mod(floor(p), 8.0);
+            float idx = 0.0;
+            float scale = 32.0;
+            for (int i = 0; i < 3; i++) {
+              vec2 bit = mod(floor(P / exp2(float(2 - i))), 2.0);
+              float m = bit.x * 2.0 + bit.y * 3.0;
+              if (m >= 4.0) m -= 4.0;
+              idx += m * scale;
+              scale *= 0.25;
+            }
+            return idx / 64.0;
+          }
+
+          void main() {
+            float pixelSize = 3.0;
+            vec2 coord = floor(gl_FragCoord.xy / pixelSize);
+            vec2 p = (coord * pixelSize * 2.0 - u_res.xy) / min(u_res.x, u_res.y);
+
+            float t = u_time * 0.35 + u_seed;
+            float wave =
+              sin(p.x * 2.6 + t) * 0.35 +
+              cos(p.y * 2.4 - t * 0.8) * 0.35 +
+              sin(length(p) * 3.8 - t * 1.1) * 0.30;
+
+            float lum = clamp((wave + 1.0) * 0.42, 0.0, 1.0);
+            float threshold = bayer8(coord);
+            float dithered = step(threshold, lum);
+
+            vec3 bg = vec3(0.086, 0.086, 0.094);
+            vec3 fg = vec3(0.215, 0.220, 0.238);
+            vec3 col = mix(bg, fg, dithered);
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `;
+        runWebGLShader(frag, sceneDotGridPulse);
+      }
+
+      // =========================================================
+      // 2. OPTICAL CAUSTICS SHADER (WEBGL) [caustics]
+      // =========================================================
+      function sceneOpticalCausticsShader() {
+        const frag = `
+          precision highp float;
+          uniform vec2 u_res;
+          uniform float u_time;
+          uniform float u_seed;
+
+          void main() {
+            vec2 p = (gl_FragCoord.xy * 2.0 - u_res.xy) / min(u_res.x, u_res.y);
+            float t = u_time * 0.22 + u_seed;
+
+            vec2 uv = p * 2.1;
+            float c = 0.0;
+            for (int i = 0; i < 4; i++) {
+              float fi = float(i) + 1.0;
+              uv += vec2(
+                sin(uv.y * 1.4 + t * 0.7 + fi),
+                cos(uv.x * 1.4 - t * 0.6 + fi * 1.3)
+              ) * 0.45;
+              c += abs(sin(uv.x + uv.y + t * 0.5));
+            }
+
+            float caustic = pow(max(0.0, 1.0 - c * 0.28), 3.4);
+            vec3 bg = vec3(0.086, 0.086, 0.094);
+            vec3 glow = vec3(0.34, 0.345, 0.37);
+
+            vec3 col = mix(bg, glow, clamp(caustic * 0.85, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `;
+        runWebGLShader(frag, sceneLiquidAuroraShader);
+      }
+
+      // =========================================================
+      // 3. 3D LORENZ STRANGE ATTRACTOR [lorenz]
+      // =========================================================
+      function sceneLorenzAttractor() {
+        const { ctx, state } = bind2DCanvas();
+        const points = [];
+        const maxPoints = 950;
+
+        let x = 0.1 + (Math.random() - 0.5) * 0.2;
+        let y = 0.0;
+        let z = 0.0;
+        const sigma = 10;
+        const rho = 28;
+        const beta = 8 / 3;
+        const dt = 0.0055;
+
+        for (let i = 0; i < maxPoints; i++) {
+          const dx = sigma * (y - x) * dt;
+          const dy = (x * (rho - z) - y) * dt;
+          const dz = (x * y - beta * z) * dt;
+          x += dx;
+          y += dy;
+          z += dz;
+          points.push([x, y, z]);
+        }
+
+        let rotY = Math.random() * Math.PI * 2;
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          for (let s = 0; s < 2; s++) {
+            const dx = sigma * (y - x) * dt;
+            const dy = (x * (rho - z) - y) * dt;
+            const dz = (x * y - beta * z) * dt;
+            x += dx;
+            y += dy;
+            z += dz;
+            points.push([x, y, z]);
+            if (points.length > maxPoints) points.shift();
+          }
+
+          rotY += 0.0018;
+          const cosY = Math.cos(rotY);
+          const sinY = Math.sin(rotY);
+
+          const cx = state.width * 0.5;
+          const cy = state.height * 0.52;
+          const scaleBase = Math.min(state.width, state.height) / 56;
+
+          for (let i = 1; i < points.length; i++) {
+            const age = i / points.length;
+            const [px0, py0, pz0] = points[i - 1];
+            const [px1, py1, pz1] = points[i];
+
+            const cz0 = pz0 - 25;
+            const cz1 = pz1 - 25;
+
+            const rx0 = px0 * cosY - cz0 * sinY;
+            const rz0 = px0 * sinY + cz0 * cosY;
+            const rx1 = px1 * cosY - cz1 * sinY;
+            const rz1 = px1 * sinY + cz1 * cosY;
+
+            const persp0 = 90 / (90 + rz0);
+            const persp1 = 90 / (90 + rz1);
+
+            const sx0 = cx + rx0 * scaleBase * persp0;
+            const sy0 = cy - py0 * scaleBase * persp0;
+            const sx1 = cx + rx1 * scaleBase * persp1;
+            const sy1 = cy - py1 * scaleBase * persp1;
+
+            const alpha = Math.pow(age, 1.5) * 0.42;
+            ctx.strokeStyle = `rgba(235, 235, 240, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.6 + age * 1.1;
+
+            ctx.beginPath();
+            ctx.moveTo(sx0, sy0);
+            ctx.lineTo(sx1, sy1);
+            ctx.stroke();
+          }
+
+          const head = points[points.length - 1];
+          const hcz = head[2] - 25;
+          const hrx = head[0] * cosY - hcz * sinY;
+          const hrz = head[0] * sinY + hcz * cosY;
+          const hPersp = 90 / (90 + hrz);
+          ctx.fillStyle = 'rgba(245, 245, 247, 0.75)';
+          ctx.beginPath();
+          ctx.arc(cx + hrx * scaleBase * hPersp, cy - head[1] * scaleBase * hPersp, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+
+        activeRaf = requestAnimationFrame(frame);
+      }
+
+      // =========================================================
+      // 4. ISOMETRIC WIREFRAME CUBE WAVE MATRIX [cubes]
+      // =========================================================
+      function sceneIsometricCubeWave() {
+        const { ctx, state } = bind2DCanvas();
+        let t = Math.random() * 100;
+
+        function isoProject(x, y, z, cx, cy, size) {
+          const sx = cx + (x - z) * size * 0.866;
+          const sy = cy + (x + z) * size * 0.5 - y * size;
+          return { x: sx, y: sy };
+        }
+
+        function drawCube(gx, gy, gz, cx, cy, size, alpha) {
+          const h = 0.42;
+          const p000 = isoProject(gx - h, gy - h, gz - h, cx, cy, size);
+          const p100 = isoProject(gx + h, gy - h, gz - h, cx, cy, size);
+          const p101 = isoProject(gx + h, gy - h, gz + h, cx, cy, size);
+          const p001 = isoProject(gx - h, gy - h, gz + h, cx, cy, size);
+
+          const p010 = isoProject(gx - h, gy + h, gz - h, cx, cy, size);
+          const p110 = isoProject(gx + h, gy + h, gz - h, cx, cy, size);
+          const p111 = isoProject(gx + h, gy + h, gz + h, cx, cy, size);
+          const p011 = isoProject(gx - h, gy + h, gz + h, cx, cy, size);
+
+          ctx.fillStyle = '#161618';
+          ctx.beginPath();
+          ctx.moveTo(p010.x, p010.y);
+          ctx.lineTo(p110.x, p110.y);
+          ctx.lineTo(p111.x, p111.y);
+          ctx.lineTo(p101.x, p101.y);
+          ctx.lineTo(p001.x, p001.y);
+          ctx.lineTo(p011.x, p011.y);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(228, 228, 231, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 0.75;
+
+          ctx.beginPath();
+          ctx.moveTo(p010.x, p010.y);
+          ctx.lineTo(p110.x, p110.y);
+          ctx.lineTo(p111.x, p111.y);
+          ctx.lineTo(p011.x, p011.y);
+          ctx.closePath();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(p011.x, p011.y);
+          ctx.lineTo(p001.x, p001.y);
+          ctx.lineTo(p101.x, p101.y);
+          ctx.lineTo(p111.x, p111.y);
+
+          ctx.moveTo(p101.x, p101.y);
+          ctx.lineTo(p100.x, p100.y);
+          ctx.lineTo(p110.x, p110.y);
+          ctx.stroke();
+        }
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          t += 0.022;
+          const cx = state.width * 0.5;
+          const cy = state.height * 0.5;
+          const gridRadius = 6;
+          const spacing = 1.35;
+          const size = Math.min(state.width, state.height) / 24;
+
+          for (let x = -gridRadius; x <= gridRadius; x++) {
+            for (let z = -gridRadius; z <= gridRadius; z++) {
+              const dist = Math.hypot(x, z);
+              if (dist > gridRadius + 0.5) continue;
+
+              const wave = Math.sin(dist * 0.95 - t) * 1.15;
+              const edgeFade = Math.max(0, 1 - dist / (gridRadius + 0.8));
+              const alpha = (0.08 + Math.max(0, (wave + 1.15) * 0.14)) * edgeFade;
+
+              if (alpha > 0.01) {
+                drawCube(x * spacing, wave, z * spacing, cx, cy, size, alpha);
+              }
             }
           }
 
-          ctx.fillStyle = `rgba(212, 212, 216, ${p.alpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          activeRaf = requestAnimationFrame(frame);
+        }
 
-          for (let j = i + 1; j < particles.length; j++) {
-            const p2 = particles[j];
-            const dx = p.x - p2.x;
-            const dy = p.y - p2.y;
-            const dist = Math.hypot(dx, dy);
+        activeRaf = requestAnimationFrame(frame);
+      }
 
-            if (dist < linkDist) {
-              const lineAlpha = (1 - dist / linkDist) * 0.12;
-              ctx.strokeStyle = `rgba(161, 161, 170, ${lineAlpha.toFixed(4)})`;
-              ctx.lineWidth = 0.75;
+      // =========================================================
+      // 5. LIQUID SILK / AURORA SHADER (WEBGL) [aurora]
+      // =========================================================
+      function sceneLiquidAuroraShader() {
+        const frag = `
+          precision highp float;
+          uniform vec2 u_res;
+          uniform float u_time;
+          uniform float u_seed;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+
+          float fbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            mat2 rot = mat2(cos(0.5), sin(0.5), -sin(0.5), cos(0.5));
+            for (int i = 0; i < 5; i++) {
+              v += a * noise(p);
+              p = rot * p * 2.02 + vec2(1.7, 9.2);
+              a *= 0.5;
+            }
+            return v;
+          }
+
+          void main() {
+            vec2 p = (gl_FragCoord.xy * 2.0 - u_res.xy) / min(u_res.x, u_res.y);
+            float t = u_time * 0.14 + u_seed;
+
+            vec2 q = vec2(
+              fbm(p * 1.3 + vec2(0.0, t * 0.4)),
+              fbm(p * 1.3 + vec2(5.2, -t * 0.3))
+            );
+
+            vec2 r = vec2(
+              fbm(p * 1.8 + 2.4 * q + vec2(1.7, 9.2) + 0.15 * t),
+              fbm(p * 1.8 + 2.4 * q + vec2(8.3, 2.8) - 0.12 * t)
+            );
+
+            float f = fbm(p * 1.5 + 2.2 * r);
+
+            vec3 base = vec3(0.086, 0.086, 0.094);
+            vec3 mid  = vec3(0.165, 0.168, 0.180);
+            vec3 high = vec3(0.320, 0.325, 0.345);
+
+            float ribbon = smoothstep(0.35, 0.85, f);
+            float ridge = pow(max(0.0, 1.0 - abs(f - 0.56) * 5.5), 2.0);
+
+            vec3 col = mix(base, mid, ribbon);
+            col = mix(col, high, ridge * 0.65);
+
+            float grain = (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.018;
+            col += grain;
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `;
+        runWebGLShader(frag, sceneThreads);
+      }
+
+      // =========================================================
+      // 6. VORTEX / SWIRL SHADER (WEBGL) [vortex]
+      // =========================================================
+      function sceneVortexSwirlShader() {
+        const frag = `
+          precision highp float;
+          uniform vec2 u_res;
+          uniform float u_time;
+          uniform float u_seed;
+
+          void main() {
+            vec2 uv = (gl_FragCoord.xy * 2.0 - u_res.xy) / min(u_res.x, u_res.y);
+            float t = u_time * 0.22 + u_seed;
+
+            float r = length(uv);
+            float a = atan(uv.y, uv.x);
+
+            float swirl = 2.6 * exp(-r * 0.85);
+            a += swirl + sin(r * 3.5 - t) * 0.35 + t * 0.25;
+
+            vec2 warped = vec2(cos(a), sin(a)) * r;
+            float pattern = sin(warped.x * 5.0 + sin(warped.y * 5.0 + t)) *
+                            cos(warped.y * 5.0 - sin(warped.x * 4.0 - t * 0.8));
+
+            float contour = smoothstep(0.02, 0.18, abs(pattern));
+            float line = 1.0 - contour;
+
+            vec3 bg = vec3(0.086, 0.086, 0.094);
+            vec3 stroke = vec3(0.26, 0.265, 0.285);
+            float radialFade = smoothstep(1.65, 0.15, r);
+
+            vec3 col = mix(bg, stroke, line * radialFade * 0.75);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `;
+        runWebGLShader(frag, sceneDotGridPulse);
+      }
+
+      // =========================================================
+      // 7. LETTER GLITCH / DECRYPT MATRIX [glitch]
+      // =========================================================
+      function sceneLetterGlitch() {
+        const { ctx, state } = bind2DCanvas();
+        let cols = 0, rows = 0;
+        let cells = [];
+        const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\|<>[]{}+-=*#:.;';
+        const cellW = 16;
+        const cellH = 22;
+
+        function buildGrid() {
+          cols = Math.ceil(state.width / cellW) + 1;
+          rows = Math.ceil(state.height / cellH) + 1;
+          cells = new Array(cols * rows);
+          for (let i = 0; i < cells.length; i++) {
+            cells[i] = {
+              char: glyphs[Math.floor(Math.random() * glyphs.length)],
+              alpha: 0.04 + Math.random() * 0.14,
+              highlight: 0
+            };
+          }
+        }
+
+        const prevResize = activeResize;
+        activeResize = () => {
+          prevResize();
+          buildGrid();
+        };
+        window.removeEventListener('resize', prevResize);
+        window.addEventListener('resize', activeResize);
+        buildGrid();
+
+        let scanY = 0;
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          ctx.font = '12px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          scanY = (scanY + 0.35) % rows;
+
+          const mutations = Math.max(8, Math.floor(cells.length * 0.012));
+          for (let m = 0; m < mutations; m++) {
+            const idx = Math.floor(Math.random() * cells.length);
+            cells[idx].char = glyphs[Math.floor(Math.random() * glyphs.length)];
+            if (Math.random() < 0.25) {
+              cells[idx].highlight = 0.48;
+            }
+          }
+
+          for (let r = 0; r < rows; r++) {
+            const distScan = Math.abs(r - scanY);
+            const scanBoost = distScan < 3.5 ? (1 - distScan / 3.5) * 0.16 : 0;
+
+            for (let c = 0; c < cols; c++) {
+              const idx = r * cols + c;
+              const cell = cells[idx];
+              cell.highlight *= 0.94;
+
+              const a = Math.min(0.75, cell.alpha + cell.highlight + scanBoost);
+              ctx.fillStyle = `rgba(228, 228, 231, ${a.toFixed(3)})`;
+              ctx.fillText(cell.char, c * cellW + cellW * 0.5, r * cellH + cellH * 0.5);
+            }
+          }
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+        activeRaf = requestAnimationFrame(frame);
+      }
+
+      // =========================================================
+      // 8. DOT GRID HARMONIC RIPPLE [dots]
+      // =========================================================
+      function sceneDotGridPulse() {
+        const { ctx, state } = bind2DCanvas();
+        let t = Math.random() * 100;
+        const spacing = 26;
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          t += 0.018;
+          const cx = state.width * 0.5;
+          const cy = state.height * 0.5;
+
+          const cols = Math.ceil(state.width / spacing) + 1;
+          const rows = Math.ceil(state.height / spacing) + 1;
+
+          for (let r = 0; r < rows; r++) {
+            const y = r * spacing;
+            for (let c = 0; c < cols; c++) {
+              const x = c * spacing;
+              const dist = Math.hypot(x - cx, y - cy);
+
+              const wave1 = Math.sin(dist * 0.022 - t);
+              const wave2 = Math.cos((x - y) * 0.014 + t * 0.6);
+              const energy = Math.max(0, (wave1 + wave2) * 0.5);
+
+              const radius = 1.0 + Math.pow(energy, 2.2) * 2.1;
+              const alpha = 0.08 + Math.pow(energy, 2.0) * 0.38;
+
+              ctx.fillStyle = `rgba(235, 235, 240, ${alpha.toFixed(3)})`;
               ctx.beginPath();
-              ctx.moveTo(p.x, p.y);
-              ctx.lineTo(p2.x, p2.y);
+              ctx.arc(x, y, radius, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+        activeRaf = requestAnimationFrame(frame);
+      }
+
+      // =========================================================
+      // 9. THREADS (SILK WAVE STRANDS) [threads]
+      // =========================================================
+      function sceneThreads() {
+        const { ctx, state } = bind2DCanvas();
+        let t = Math.random() * 100;
+        const threadCount = 36;
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          t += 0.007;
+          const cy = state.height * 0.5;
+          const amp = Math.min(state.height * 0.26, 200);
+          const steps = 120;
+
+          for (let i = 0; i < threadCount; i++) {
+            const norm = i / (threadCount - 1);
+            const spread = (norm - 0.5) * 2;
+            const alpha = (1 - Math.abs(spread)) * 0.24 + 0.03;
+
+            ctx.strokeStyle = `rgba(228, 228, 231, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+
+            for (let s = 0; s <= steps; s++) {
+              const u = s / steps;
+              const x = u * (state.width + 40) - 20;
+              const pinch = Math.sin(u * Math.PI);
+
+              const yWave =
+                Math.sin(u * 4.5 + t + spread * 1.4) * amp * 0.5 +
+                Math.cos(u * 8.0 - t * 0.8 + spread * 2.2) * amp * 0.22;
+
+              const y = cy + (spread * 48 + yWave) * (0.2 + pinch * 0.85);
+              if (s === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+
+            ctx.stroke();
+          }
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+        activeRaf = requestAnimationFrame(frame);
+      }
+
+      // =========================================================
+      // 10. DEEP GALAXY / PARALLAX STARFIELD [starfield]
+      // =========================================================
+      function sceneDeepStarfield() {
+        const { ctx, state } = bind2DCanvas();
+        let stars = [];
+
+        function seedStars() {
+          stars = Array.from({ length: 240 }, () => ({
+            x: (Math.random() - 0.5) * state.width * 1.8,
+            y: (Math.random() - 0.5) * state.height * 1.8,
+            z: Math.random() * 1200 + 50,
+            size: Math.random() * 1.4 + 0.4
+          }));
+        }
+
+        const prevResize = activeResize;
+        activeResize = () => {
+          prevResize();
+          seedStars();
+        };
+        window.removeEventListener('resize', prevResize);
+        window.addEventListener('resize', activeResize);
+        seedStars();
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          const cx = state.width * 0.5;
+          const cy = state.height * 0.5;
+          const fov = 420;
+
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            const prevZ = s.z;
+            s.z -= 0.75;
+            if (s.z <= 20) {
+              s.z = 1200;
+              s.x = (Math.random() - 0.5) * state.width * 1.8;
+              s.y = (Math.random() - 0.5) * state.height * 1.8;
+              continue;
+            }
+
+            const scale = fov / s.z;
+            const prevScale = fov / prevZ;
+
+            const sx = cx + s.x * scale;
+            const sy = cy + s.y * scale;
+            const px = cx + s.x * prevScale;
+            const py = cy + s.y * prevScale;
+
+            const depthAlpha = Math.max(0, (1 - s.z / 1200) * 0.65);
+            ctx.strokeStyle = `rgba(244, 244, 245, ${depthAlpha.toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.6, s.size * scale);
+
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+          }
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+        activeRaf = requestAnimationFrame(frame);
+      }
+
+      // =========================================================
+      // 11. VOLUMETRIC TOPOGRAPHIC CANYON + DUST [canyon]
+      // =========================================================
+      function sceneCanyonTerrain() {
+        const { ctx, state } = bind2DCanvas();
+        let flyZ = Math.random() * 6000;
+        const speed = 1.4;
+        const seed = Math.random() * 200;
+
+        const dust = Array.from({ length: 75 }, () => ({
+          x: (Math.random() - 0.5) * 1400,
+          y: Math.random() * 260 - 60,
+          z: Math.random() * 1400 + 80,
+          r: Math.random() * 1.4 + 0.4
+        }));
+
+        function getElevation(wx, wz) {
+          const canyon = Math.min(1, Math.pow(Math.abs(wx) / 260, 1.85));
+          const ridge1 = Math.sin(wx * 0.009 + wz * 0.006 + seed) * 58;
+          const ridge2 = Math.cos(wx * 0.021 - wz * 0.013 + seed * 0.5) * 28;
+          const detail = Math.sin((wx - wz) * 0.048) * 9;
+          return (ridge1 + ridge2 + detail) * (0.12 + canyon * 1.45);
+        }
+
+        function project(x, y, z) {
+          const fov = 460;
+          const scale = fov / Math.max(1, z);
+          return {
+            x: state.width * 0.5 + x * scale,
+            y: state.height * 0.47 - y * scale,
+            scale
+          };
+        }
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          flyZ += speed;
+
+          const hy = state.height * 0.47;
+          const hGrad = ctx.createLinearGradient(0, hy - 90, 0, hy + 110);
+          hGrad.addColorStop(0, 'rgba(245, 245, 247, 0)');
+          hGrad.addColorStop(0.5, 'rgba(245, 245, 247, 0.045)');
+          hGrad.addColorStop(1, 'rgba(245, 245, 247, 0)');
+          ctx.fillStyle = hGrad;
+          ctx.fillRect(0, hy - 90, state.width, 200);
+
+          const cols = 54;
+          const rows = 48;
+          const spacing = 30;
+          const zOffset = flyZ % spacing;
+          const baseRow = Math.floor(flyZ / spacing);
+          const maxZ = rows * spacing;
+
+          const grid = new Array(rows);
+          for (let r = 0; r < rows; r++) {
+            grid[r] = new Array(cols);
+            const relZ = (r + 1) * spacing - zOffset;
+            const worldZ = (baseRow + r) * spacing;
+
+            for (let c = 0; c < cols; c++) {
+              const relX = (c - cols * 0.5) * spacing;
+              const elev = getElevation(relX, worldZ);
+              const pt = project(relX, elev - 105, relZ);
+              pt.elev = elev;
+              pt.relZ = relZ;
+              grid[r][c] = pt;
+            }
+          }
+
+          for (let r = rows - 2; r >= 0; r--) {
+            const depth = 1 - grid[r][0].relZ / maxZ;
+            const fogFade = Math.pow(depth, 1.55);
+
+            for (let c = 0; c < cols - 1; c++) {
+              const p00 = grid[r][c];
+              const p10 = grid[r][c + 1];
+              const p11 = grid[r + 1][c + 1];
+              const p01 = grid[r + 1][c];
+
+              ctx.fillStyle = '#161618';
+              ctx.beginPath();
+              ctx.moveTo(p00.x, p00.y);
+              ctx.lineTo(p10.x, p10.y);
+              ctx.lineTo(p11.x, p11.y);
+              ctx.lineTo(p01.x, p01.y);
+              ctx.closePath();
+              ctx.fill();
+
+              const ridgeHighlight = Math.max(0, Math.min(0.45, p00.elev / 180));
+              const alpha = Math.min(0.85, (0.14 + ridgeHighlight) * fogFade);
+              if (alpha < 0.01) continue;
+
+              ctx.strokeStyle = `rgba(235, 235, 240, ${alpha.toFixed(3)})`;
+              ctx.lineWidth = depth > 0.72 ? 1.05 : 0.65;
+              ctx.beginPath();
+              ctx.moveTo(p01.x, p01.y);
+              ctx.lineTo(p00.x, p00.y);
+              ctx.lineTo(p10.x, p10.y);
               ctx.stroke();
             }
           }
+
+          for (let i = 0; i < dust.length; i++) {
+            const d = dust[i];
+            d.z -= speed * 1.15;
+            if (d.z < 40) {
+              d.z = 1400;
+              d.x = (Math.random() - 0.5) * 1400;
+            }
+            const p = project(d.x, d.y, d.z);
+            const alpha = (1 - d.z / 1400) * 0.35;
+            ctx.fillStyle = `rgba(244, 244, 245, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.5, d.r * p.scale * 1.4), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          activeRaf = requestAnimationFrame(frame);
         }
+
+        activeRaf = requestAnimationFrame(frame);
       }
 
-      function animate() {
-        ctx.clearRect(0, 0, width, height);
+      // =========================================================
+      // 12. SILKY CURL-NOISE STREAMLINES (FLOW FIELD) [flow]
+      // =========================================================
+      function sceneCurlFlowField() {
+        const { ctx, state } = bind2DCanvas();
+        const seedA = Math.random() * 10;
+        const seedB = Math.random() * 10;
+        const particleCount = 420;
+        const particles = [];
 
-        if (pointer.active) {
-          pointer.x += (pointer.targetX - pointer.x) * 0.2;
-          pointer.y += (pointer.targetY - pointer.y) * 0.2;
+        function resetParticle(p) {
+          p.x = Math.random() * state.width;
+          p.y = Math.random() * state.height;
+          p.px = p.x;
+          p.py = p.y;
+          p.life = 0;
+          p.maxLife = 140 + Math.random() * 220;
+          p.speed = 0.55 + Math.random() * 0.55;
+          p.alpha = 0.08 + Math.random() * 0.22;
         }
 
-        renderParticles();
-        requestAnimationFrame(animate);
+        for (let i = 0; i < particleCount; i++) {
+          const p = {};
+          resetParticle(p);
+          p.life = Math.floor(Math.random() * p.maxLife);
+          particles.push(p);
+        }
+
+        ctx.fillStyle = '#161618';
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        let t = 0;
+
+        function fieldAngle(x, y, time) {
+          const nx = x * 0.0022;
+          const ny = y * 0.0022;
+          const v1 = Math.sin(nx * 2.1 + seedA + time * 0.25) + Math.cos(ny * 2.1 + seedB);
+          const v2 = Math.sin((nx + ny) * 1.7 - time * 0.18) * 0.8;
+          return (v1 + v2) * Math.PI;
+        }
+
+        function frame() {
+          ctx.fillStyle = 'rgba(22, 22, 24, 0.045)';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          t += 0.004;
+
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            p.px = p.x;
+            p.py = p.y;
+
+            const angle = fieldAngle(p.x, p.y, t);
+            p.x += Math.cos(angle) * p.speed;
+            p.y += Math.sin(angle) * p.speed;
+            p.life++;
+
+            const lifeRatio = Math.sin((p.life / p.maxLife) * Math.PI);
+            const alpha = p.alpha * lifeRatio;
+
+            ctx.strokeStyle = `rgba(228, 228, 231, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(p.px, p.py);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+
+            if (p.life >= p.maxLife || p.x < -20 || p.x > state.width + 20 || p.y < -20 || p.y > state.height + 20) {
+              resetParticle(p);
+            }
+          }
+
+          activeRaf = requestAnimationFrame(frame);
+        }
+
+        activeRaf = requestAnimationFrame(frame);
       }
 
-      window.addEventListener('mousemove', (e) => {
-        if (!pointer.active) {
-          pointer.x = e.clientX;
-          pointer.y = e.clientY;
+      // =========================================================
+      // 13. HARMONIC INTERFERENCE SILK RIBBONS [ribbons]
+      // =========================================================
+      function sceneInterferenceRibbons() {
+        const { ctx, state } = bind2DCanvas();
+        let t = Math.random() * 100;
+        const ribbonCount = 34;
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          t += 0.0065;
+
+          const steps = 110;
+          const centerY = state.height * 0.5;
+          const amp = Math.min(state.height * 0.28, 220);
+
+          for (let r = 0; r < ribbonCount; r++) {
+            const normR = r / (ribbonCount - 1);
+            const phase = normR * Math.PI * 1.45;
+            const alpha = Math.sin(normR * Math.PI) * 0.24 + 0.03;
+
+            ctx.strokeStyle = `rgba(232, 232, 236, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+
+            for (let s = 0; s <= steps; s++) {
+              const u = s / steps;
+              const x = u * (state.width + 60) - 30;
+              const envelope = Math.sin(u * Math.PI);
+
+              const yOffset =
+                Math.sin(u * 4.2 + t + phase) * amp * 0.55 +
+                Math.cos(u * 7.5 - t * 0.7 + phase * 1.6) * amp * 0.28 +
+                Math.sin(u * 2.0 + t * 0.4 - phase) * amp * 0.22;
+
+              const y = centerY + yOffset * (0.25 + envelope * 0.85);
+              if (s === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+
+            ctx.stroke();
+          }
+
+          activeRaf = requestAnimationFrame(frame);
         }
-        pointer.targetX = e.clientX;
-        pointer.targetY = e.clientY;
-        pointer.active = true;
-      }, { passive: true });
 
-      window.addEventListener('mouseleave', () => {
-        pointer.active = false;
-      });
+        activeRaf = requestAnimationFrame(frame);
+      }
 
-      window.addEventListener('touchstart', (e) => {
-        if (e.touches && e.touches[0]) {
-          const t = e.touches[0];
-          pointer.x = t.clientX;
-          pointer.y = t.clientY;
-          pointer.targetX = t.clientX;
-          pointer.targetY = t.clientY;
-          pointer.active = true;
+      // =========================================================
+      // 14. BREATHING CELLULAR / VORONOI MEMBRANE [cells]
+      // =========================================================
+      function sceneCellularMembrane() {
+        const { ctx, state } = bind2DCanvas();
+        const count = 28;
+        const cells = Array.from({ length: count }, () => ({
+          x: Math.random() * state.width,
+          y: Math.random() * state.height,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: (Math.random() - 0.5) * 0.25,
+          phase: Math.random() * Math.PI * 2
+        }));
+
+        function frame() {
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          for (let i = 0; i < cells.length; i++) {
+            const c = cells[i];
+            c.x += c.vx;
+            c.y += c.vy;
+            c.phase += 0.015;
+
+            if (c.x < 40 || c.x > state.width - 40) c.vx *= -1;
+            if (c.y < 40 || c.y > state.height - 40) c.vy *= -1;
+          }
+
+          const maxDist = Math.min(state.width, state.height) * 0.34;
+          for (let i = 0; i < cells.length; i++) {
+            const a = cells[i];
+
+            const pulse = 0.5 + 0.5 * Math.sin(a.phase);
+            ctx.fillStyle = `rgba(228, 228, 231, ${(0.12 + pulse * 0.14).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, 1.5 + pulse * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            for (let j = i + 1; j < cells.length; j++) {
+              const b = cells[j];
+              const d = Math.hypot(a.x - b.x, a.y - b.y);
+              if (d < maxDist) {
+                const alpha = Math.pow(1 - d / maxDist, 1.6) * 0.24;
+                ctx.strokeStyle = `rgba(212, 212, 216, ${alpha.toFixed(4)})`;
+                ctx.lineWidth = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+
+                const mx = (a.x + b.x) * 0.5;
+                const my = (a.y + b.y) * 0.5;
+                const nx = -(b.y - a.y) / d;
+                const ny = (b.x - a.x) / d;
+                const halfLen = (1 - d / maxDist) * 26;
+
+                ctx.strokeStyle = `rgba(244, 244, 245, ${(alpha * 0.7).toFixed(4)})`;
+                ctx.beginPath();
+                ctx.moveTo(mx - nx * halfLen, my - ny * halfLen);
+                ctx.lineTo(mx + nx * halfLen, my + ny * halfLen);
+                ctx.stroke();
+              }
+            }
+          }
+
+          activeRaf = requestAnimationFrame(frame);
         }
-      }, { passive: true });
 
-      window.addEventListener('touchmove', (e) => {
-        if (e.touches && e.touches[0]) {
-          const t = e.touches[0];
-          pointer.targetX = t.clientX;
-          pointer.targetY = t.clientY;
-          pointer.active = true;
-        }
-      }, { passive: true });
-
-      window.addEventListener('touchend', () => {
-        pointer.active = false;
-      });
-
-      document.getElementById('action-back').addEventListener('click', () => {
-        if (window.history.length > 1) {
-          window.history.back();
-        } else {
-          window.location.href = 'https://notgreg.space';
-        }
-      });
-
-      window.addEventListener('resize', resizeCanvas);
-
-      window.onload = function () {
-        resizeCanvas();
-        animate();
-      };
+        activeRaf = requestAnimationFrame(frame);
+      }
     })();
   </script>
 </body>
