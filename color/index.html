@@ -3,147 +3,225 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Screen Color & Light Panel</title>
+  <title>Screen Color &amp; Light Panel</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
-          }
-        }
-      }
-    };
-  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+
+    /* Smooth color transitions for standard clicks */
+    #screen-surface {
+      transition: background-color 0.25s ease;
+    }
+
+    /* Custom clean styling for native color input */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      border-radius: 9999px;
+    }
+    input[type="color"]::-moz-color-swatch {
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
 </head>
-<body class="m-0 p-0 w-screen h-screen overflow-hidden select-none font-sans antialiased bg-[#181818] text-[#888888] transition-colors duration-200">
+<body class="w-screen h-screen overflow-hidden relative bg-[#181818]">
 
-  <!-- Full-viewport solid color surface -->
-  <div id="color-surface" class="fixed inset-0 w-screen h-screen bg-[#181818] transition-colors duration-150"></div>
+  <!-- Full-Viewport Solid Color Canvas -->
+  <div id="screen-surface" class="fixed inset-0 w-screen h-screen bg-[#181818]">
+    <!-- Full-Viewport User Image Layer -->
+    <img
+      id="screen-image"
+      alt="Fullscreen display"
+      class="hidden w-full h-full object-contain pointer-events-none select-none"
+    />
+  </div>
 
-  <!-- Full-viewport image display layer -->
-  <img
-    id="display-image"
-    alt=""
-    class="fixed inset-0 w-screen h-screen object-contain pointer-events-none hidden z-10 select-none"
-  />
-
-  <!-- Hidden file input for local image selection -->
+  <!-- Hidden File Input for Image Selection -->
   <input id="image-input" type="file" accept="image/*" class="hidden" />
+
+  <!-- Subtle Drag-and-Drop Overlay Hint -->
+  <div
+    id="drop-overlay"
+    class="fixed inset-0 w-screen h-screen bg-black/40 backdrop-blur-sm flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-150 z-30"
+  >
+    <div class="px-5 py-2.5 rounded-full bg-neutral-900/90 text-neutral-100 border border-neutral-700 text-xs tracking-wide">
+      drop image to display fullscreen
+    </div>
+  </div>
 
   <!-- Full-screen white flash overlay for Light Mode reveal -->
   <div id="flash-overlay" class="fixed inset-0 w-screen h-screen bg-[#ffffff] opacity-0 pointer-events-none z-50"></div>
 
+  <!-- Minimal Fullscreen Motion-Only Dot Cursor -->
+  <div
+    id="cursor-dot"
+    class="fixed top-0 left-0 w-2 h-2 -ml-1 -mt-1 rounded-full bg-white mix-blend-difference pointer-events-none opacity-0 transition-opacity duration-300 z-40"
+  ></div>
+
+  <!-- Subtle Fullscreen Exit Hint (shown after 5 clicks in fullscreen) -->
+  <div
+    id="fullscreen-hint"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-neutral-900/85 text-neutral-100 border border-neutral-700/80 text-xs tracking-wide pointer-events-none opacity-0 transition-opacity duration-300 z-40"
+  >
+    press escape to exit fullscreen
+  </div>
+
   <!-- Minimal Flush Bottom Control Bar -->
   <div
     id="control-bar"
-    class="fixed bottom-0 left-0 right-0 z-30 w-full flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 py-2.5 m-0 rounded-none border-t border-b-0 border-x-0 border-[#2a2a2a] bg-[#141414] transition-all duration-300"
+    class="fixed bottom-0 left-0 right-0 w-full m-0 rounded-none z-40 transition-all duration-300 opacity-100 bg-neutral-950/90 text-neutral-200 border-t border-neutral-800"
   >
-    
-    <!-- Quick-select color buttons -->
-    <div class="flex items-center gap-3">
-      <button type="button" data-color="#ffffff" class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full">white</button>
-      <button type="button" data-color="#000000" class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full">black</button>
-      <button type="button" data-color="#ff0000" class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full">red</button>
-      <button type="button" data-color="#00ff00" class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full">green</button>
-      <button type="button" data-color="#0000ff" class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full">blue</button>
+    <div class="w-full px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <!-- Quick Color Presets + Custom Picker -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button
+          data-color="#ffffff"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="White (#ffffff)"
+        >
+          white
+        </button>
+        <button
+          data-color="#000000"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Black (#000000)"
+        >
+          black
+        </button>
+        <button
+          data-color="#ff0000"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Red (#ff0000)"
+        >
+          red
+        </button>
+        <button
+          data-color="#00ff00"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Green (#00ff00)"
+        >
+          green
+        </button>
+        <button
+          data-color="#0000ff"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Blue (#0000ff)"
+        >
+          blue
+        </button>
+
+        <!-- Custom Color Swatch & Hex Input -->
+        <div class="flex items-center gap-1.5 pl-1 border-l border-neutral-800" id="picker-divider">
+          <input
+            id="color-picker"
+            type="color"
+            value="#181818"
+            aria-label="Pick custom color"
+            class="w-5 h-5 rounded-full overflow-hidden"
+          />
+          <input
+            id="hex-input"
+            type="text"
+            value="#181818"
+            maxlength="7"
+            spellcheck="false"
+            aria-label="Hex color value"
+            class="w-[4.5rem] px-1.5 py-0.5 rounded bg-transparent border border-neutral-800 text-center font-mono text-[11px] focus:outline-none focus:border-neutral-500 transition-colors"
+          />
+        </div>
+      </div>
+
+      <!-- Image, Fullscreen & Light Mode Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button
+          id="image-btn"
+          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Upload, drop, or paste an image"
+        >
+          image
+        </button>
+        <button
+          id="image-fit-btn"
+          class="hidden px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Toggle image fit / fill"
+        >
+          fit
+        </button>
+        <button
+          id="image-clear-btn"
+          class="hidden px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Remove image"
+        >
+          clear
+        </button>
+
+        <span class="h-3.5 w-px bg-neutral-800" id="action-divider-1"></span>
+
+        <button
+          id="fullscreen-btn"
+          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          title="Toggle Fullscreen (F or Double-Click)"
+        >
+          fullscreen
+        </button>
+
+        <span class="h-3.5 w-px bg-neutral-800" id="action-divider-2"></span>
+
+        <button
+          id="theme-btn"
+          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+        >
+          light mode
+        </button>
+      </div>
     </div>
-
-    <!-- Divider -->
-    <span id="divider-1" class="text-xs text-[#333333] select-none">/</span>
-
-    <!-- Custom color picker + Hex code input -->
-    <div id="picker-pill" class="flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#1e1e1e] border border-[#2e2e2e] transition-colors duration-200">
-      <label for="color-picker" class="sr-only">Color picker</label>
-      <input
-        id="color-picker"
-        type="color"
-        value="#181818"
-        aria-label="Custom color picker"
-        class="w-4 h-4 p-0 border-0 rounded-full bg-transparent cursor-pointer appearance-none overflow-hidden"
-      />
-      <label for="hex-input" class="sr-only">Hex color</label>
-      <input
-        id="hex-input"
-        type="text"
-        value="#181818"
-        maxlength="7"
-        spellcheck="false"
-        aria-label="Hex color code"
-        class="w-[68px] text-xs font-mono lowercase bg-transparent border-0 text-[#cccccc] hover:text-white focus:text-white focus:outline-none px-1 py-0.5 rounded-full transition-colors duration-150"
-      />
-    </div>
-
-    <!-- Divider -->
-    <span id="divider-2" class="text-xs text-[#333333] select-none">/</span>
-
-    <!-- Image upload & display controls -->
-    <div class="flex items-center gap-2">
-      <button
-        id="image-btn"
-        type="button"
-        class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full"
-      >image</button>
-
-      <button
-        id="image-fit-btn"
-        type="button"
-        class="ctrl-btn hidden text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full"
-      >fit</button>
-
-      <button
-        id="image-clear-btn"
-        type="button"
-        class="ctrl-btn hidden text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full"
-      >clear</button>
-    </div>
-
-    <!-- Divider -->
-    <span id="divider-3" class="text-xs text-[#333333] select-none">/</span>
-
-    <!-- Fullscreen & Theme toggles -->
-    <div class="flex items-center gap-2">
-      <button
-        id="fullscreen-btn"
-        type="button"
-        class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full"
-      >fullscreen</button>
-
-      <button
-        id="theme-btn"
-        type="button"
-        class="ctrl-btn text-xs tracking-wide lowercase text-[#a0a0a0] hover:text-white hover:bg-[#222222] transition-colors duration-150 cursor-pointer bg-transparent border-0 px-2.5 py-1 rounded-full"
-      >light mode</button>
-    </div>
-
   </div>
 
   <script>
     (function () {
       // DOM Elements
       const body = document.body;
-      const surface = document.getElementById('color-surface');
+      const surface = document.getElementById('screen-surface');
+      const screenImage = document.getElementById('screen-image');
+      const imageInput = document.getElementById('image-input');
+      const dropOverlay = document.getElementById('drop-overlay');
       const flashOverlay = document.getElementById('flash-overlay');
       const controlBar = document.getElementById('control-bar');
-      const colorButtons = document.querySelectorAll('[data-color]');
+      const presetBtns = document.querySelectorAll('.preset-btn');
       const colorPicker = document.getElementById('color-picker');
       const hexInput = document.getElementById('hex-input');
       const fullscreenBtn = document.getElementById('fullscreen-btn');
       const themeBtn = document.getElementById('theme-btn');
-      const divider1 = document.getElementById('divider-1');
-      const divider2 = document.getElementById('divider-2');
-      const divider3 = document.getElementById('divider-3');
-      const pickerPill = document.getElementById('picker-pill');
-      const displayImage = document.getElementById('display-image');
-      const imageInput = document.getElementById('image-input');
+      const pickerDivider = document.getElementById('picker-divider');
+      const actionDivider1 = document.getElementById('action-divider-1');
+      const actionDivider2 = document.getElementById('action-divider-2');
       const imageBtn = document.getElementById('image-btn');
       const imageFitBtn = document.getElementById('image-fit-btn');
       const imageClearBtn = document.getElementById('image-clear-btn');
+      const cursorDot = document.getElementById('cursor-dot');
+      const fullscreenHint = document.getElementById('fullscreen-hint');
 
       // State
       let currentColor = '#181818';
@@ -155,105 +233,88 @@
       let currentImageUrl = null;
       let isImageCover = false;
       let isPseudoFullscreen = false;
+      let fullscreenClickCount = 0;
+      let fullscreenClickResetTimer = null;
+      let fullscreenHintTimer = null;
+
+      /**
+       * Normalize user-entered hex strings into a valid 6-digit lowercase hex code.
+       */
+      function normalizeHex(raw) {
+        if (!raw) return null;
+        let clean = raw.trim().replace(/^#/, '');
+        if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+          clean = clean.split('').map(c => c + c).join('');
+        }
+        if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+          return '#' + clean.toLowerCase();
+        }
+        return null;
+      }
 
       /**
        * Apply a hex color across the full-viewport surface and sync controls.
        */
       function setScreenColor(hex) {
-        currentColor = hex;
-        surface.style.backgroundColor = hex;
-        body.style.backgroundColor = hex;
-        colorPicker.value = hex;
+        const normalized = normalizeHex(hex);
+        if (!normalized) return;
+
+        currentColor = normalized;
+        body.style.backgroundColor = normalized;
+        surface.style.backgroundColor = normalized;
+        colorPicker.value = normalized;
+        hexInput.value = normalized;
       }
 
       /**
-       * Load an image File/Blob onto the full-viewport display layer.
+       * Display a selected, dropped, or pasted image file across the full viewport.
        */
       function loadImageFile(file) {
-        if (!file || !file.type.startsWith('image/')) return;
+        if (!file || !file.type || !file.type.startsWith('image/')) return;
+
         if (currentImageUrl) {
           URL.revokeObjectURL(currentImageUrl);
         }
         currentImageUrl = URL.createObjectURL(file);
-        displayImage.src = currentImageUrl;
-        displayImage.classList.remove('hidden');
+        screenImage.src = currentImageUrl;
+        screenImage.classList.remove('hidden');
         imageFitBtn.classList.remove('hidden');
         imageClearBtn.classList.remove('hidden');
       }
 
       /**
-       * Toggle between fit (object-contain) and fill (object-cover) for the image.
+       * Toggle between object-contain (fit) and object-cover (fill).
        */
       function toggleImageFit() {
         isImageCover = !isImageCover;
         if (isImageCover) {
-          displayImage.classList.remove('object-contain');
-          displayImage.classList.add('object-cover');
+          screenImage.classList.remove('object-contain');
+          screenImage.classList.add('object-cover');
           imageFitBtn.textContent = 'fill';
         } else {
-          displayImage.classList.remove('object-cover');
-          displayImage.classList.add('object-contain');
+          screenImage.classList.remove('object-cover');
+          screenImage.classList.add('object-contain');
           imageFitBtn.textContent = 'fit';
         }
       }
 
       /**
-       * Remove the displayed image and return to solid color mode.
+       * Remove the active image and return to pure solid color mode.
        */
       function clearImage() {
         if (currentImageUrl) {
           URL.revokeObjectURL(currentImageUrl);
           currentImageUrl = null;
         }
-        displayImage.removeAttribute('src');
-        displayImage.classList.add('hidden');
+        screenImage.removeAttribute('src');
+        screenImage.classList.add('hidden');
         imageFitBtn.classList.add('hidden');
         imageClearBtn.classList.add('hidden');
         imageInput.value = '';
-        isImageCover = false;
-        displayImage.classList.remove('object-cover');
-        displayImage.classList.add('object-contain');
-        imageFitBtn.textContent = 'fit';
       }
 
       /**
-       * Apply dark or light minimal styling tokens to the control bar and controls.
-       */
-      function applyThemeStyles(light) {
-        const allButtons = controlBar.querySelectorAll('.ctrl-btn');
-        if (light) {
-          controlBar.classList.remove('border-[#2a2a2a]', 'bg-[#141414]');
-          controlBar.classList.add('border-[#e5e5e5]', 'bg-[#f7f7f7]');
-          pickerPill.classList.remove('bg-[#1e1e1e]', 'border-[#2e2e2e]');
-          pickerPill.classList.add('bg-[#efefef]', 'border-[#dcdcdc]');
-          divider1.classList.replace('text-[#333333]', 'text-[#d4d4d4]');
-          divider2.classList.replace('text-[#333333]', 'text-[#d4d4d4]');
-          divider3.classList.replace('text-[#333333]', 'text-[#d4d4d4]');
-          hexInput.classList.remove('text-[#cccccc]', 'hover:text-white', 'focus:text-white');
-          hexInput.classList.add('text-neutral-700', 'hover:text-black', 'focus:text-black');
-          allButtons.forEach(btn => {
-            btn.classList.remove('text-[#a0a0a0]', 'hover:text-white', 'hover:bg-[#222222]');
-            btn.classList.add('text-neutral-600', 'hover:text-black', 'hover:bg-[#eaeaea]');
-          });
-        } else {
-          controlBar.classList.remove('border-[#e5e5e5]', 'bg-[#f7f7f7]');
-          controlBar.classList.add('border-[#2a2a2a]', 'bg-[#141414]');
-          pickerPill.classList.remove('bg-[#efefef]', 'border-[#dcdcdc]');
-          pickerPill.classList.add('bg-[#1e1e1e]', 'border-[#2e2e2e]');
-          divider1.classList.replace('text-[#d4d4d4]', 'text-[#333333]');
-          divider2.classList.replace('text-[#d4d4d4]', 'text-[#333333]');
-          divider3.classList.replace('text-[#d4d4d4]', 'text-[#333333]');
-          hexInput.classList.remove('text-neutral-700', 'hover:text-black', 'focus:text-black');
-          hexInput.classList.add('text-[#cccccc]', 'hover:text-white', 'focus:text-white');
-          allButtons.forEach(btn => {
-            btn.classList.remove('text-neutral-600', 'hover:text-black', 'hover:bg-[#eaeaea]');
-            btn.classList.add('text-[#a0a0a0]', 'hover:text-white', 'hover:bg-[#222222]');
-          });
-        }
-      }
-
-      /**
-       * Check if native browser fullscreen or fallback theater fullscreen is active.
+       * Check whether native or fallback theater fullscreen is active.
        */
       function isFullscreenActive() {
         return Boolean(
@@ -264,7 +325,7 @@
       }
 
       /**
-       * Enable or disable fallback full-viewport theater mode when native fullscreen is blocked.
+       * Toggle fallback theater fullscreen when browser Permissions Policy blocks native Fullscreen API.
        */
       function setPseudoFullscreen(active) {
         isPseudoFullscreen = active;
@@ -273,69 +334,166 @@
       }
 
       /**
-       * Toggle fullscreen on the document root, falling back cleanly if blocked by iframe policy.
+       * Briefly display the "press escape to exit fullscreen" hint toast.
        */
-      async function toggleFullscreen() {
+      function showFullscreenExitHint() {
+        clearTimeout(fullscreenHintTimer);
+        fullscreenHint.classList.remove('opacity-0');
+        fullscreenHint.classList.add('opacity-100');
+        fullscreenHintTimer = setTimeout(() => {
+          fullscreenHint.classList.remove('opacity-100');
+          fullscreenHint.classList.add('opacity-0');
+        }, 2500);
+      }
+
+      /**
+       * Track rapid clicks while in fullscreen; show exit hint on the 5th click.
+       */
+      function handleFullscreenClick() {
         if (!isFullscreenActive()) {
-          const elem = document.documentElement;
-          try {
-            if (elem.requestFullscreen) {
-              await elem.requestFullscreen();
-            } else if (elem.webkitRequestFullscreen) {
-              await elem.webkitRequestFullscreen();
-            } else {
-              setPseudoFullscreen(true);
-            }
-          } catch (_) {
-            setPseudoFullscreen(true);
-          }
+          fullscreenClickCount = 0;
+          return;
+        }
+
+        fullscreenClickCount++;
+        clearTimeout(fullscreenClickResetTimer);
+
+        if (fullscreenClickCount >= 5) {
+          fullscreenClickCount = 0;
+          showFullscreenExitHint();
         } else {
-          try {
-            if (document.fullscreenElement && document.exitFullscreen) {
-              await document.exitFullscreen();
-            } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
-              await document.webkitExitFullscreen();
-            }
-          } catch (_) {
-            // Ignore exit errors and reset fallback state
-          }
-          setPseudoFullscreen(false);
+          fullscreenClickResetTimer = setTimeout(() => {
+            fullscreenClickCount = 0;
+          }, 2000);
         }
       }
 
       /**
-       * Handle two-step Light Mode confirmation and gentle white-flash transition.
+       * Enter or exit fullscreen with seamless fallback for restricted iframes.
+       */
+      async function toggleFullscreen() {
+        if (isFullscreenActive()) {
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            try {
+              if (document.exitFullscreen) {
+                await document.exitFullscreen();
+              } else if (document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+              }
+            } catch (_) {
+              // Ignore exit errors
+            }
+          }
+          setPseudoFullscreen(false);
+          return;
+        }
+
+        const rootEl = document.documentElement;
+        try {
+          if (rootEl.requestFullscreen) {
+            await rootEl.requestFullscreen();
+            return;
+          } else if (rootEl.webkitRequestFullscreen) {
+            rootEl.webkitRequestFullscreen();
+            return;
+          }
+        } catch (_) {
+          // Permissions policy blocked native fullscreen; fall back to theater fullscreen
+        }
+
+        setPseudoFullscreen(true);
+      }
+
+      /**
+       * Apply flat dark or light UI theme classes to the bottom control bar.
+       */
+      function applyThemeStyles(light) {
+        isLightTheme = light;
+
+        const hoverAdd = light ? 'hover:bg-black/5' : 'hover:bg-white/10';
+        const hoverRemove = light ? 'hover:bg-white/10' : 'hover:bg-black/5';
+
+        const allButtons = [
+          ...presetBtns,
+          imageBtn,
+          imageFitBtn,
+          imageClearBtn,
+          fullscreenBtn,
+          themeBtn
+        ];
+
+        allButtons.forEach(btn => {
+          btn.classList.remove(hoverRemove);
+          btn.classList.add(hoverAdd);
+        });
+
+        if (light) {
+          controlBar.classList.remove('bg-neutral-950/90', 'text-neutral-200', 'border-neutral-800');
+          controlBar.classList.add('bg-white/95', 'text-neutral-800', 'border-neutral-200');
+
+          pickerDivider.classList.remove('border-neutral-800');
+          pickerDivider.classList.add('border-neutral-200');
+
+          hexInput.classList.remove('border-neutral-800');
+          hexInput.classList.add('border-neutral-300');
+
+          [actionDivider1, actionDivider2].forEach(div => {
+            div.classList.remove('bg-neutral-800');
+            div.classList.add('bg-neutral-200');
+          });
+
+          themeBtn.textContent = 'dark mode';
+        } else {
+          controlBar.classList.remove('bg-white/95', 'text-neutral-800', 'border-neutral-200');
+          controlBar.classList.add('bg-neutral-950/90', 'text-neutral-200', 'border-neutral-800');
+
+          pickerDivider.classList.remove('border-neutral-200');
+          pickerDivider.classList.add('border-neutral-800');
+
+          hexInput.classList.remove('border-neutral-300');
+          hexInput.classList.add('border-neutral-800');
+
+          [actionDivider1, actionDivider2].forEach(div => {
+            div.classList.remove('bg-neutral-200');
+            div.classList.add('bg-neutral-800');
+          });
+
+          themeBtn.textContent = 'light mode';
+        }
+      }
+
+      /**
+       * Handle two-step Light Mode confirmation and unhurried white bloom transition.
        */
       function handleThemeToggle() {
         if (isTransitioningTheme) return;
 
-        // Switching back to Dark Mode happens cleanly without flash
+        // If currently in light mode, switch directly back to dark mode
         if (isLightTheme) {
-          isLightTheme = false;
           lightModeConfirmStep = false;
           clearTimeout(confirmResetTimer);
           applyThemeStyles(false);
-          themeBtn.textContent = 'light mode';
-          setScreenColor('#181818');
-          hexInput.value = '#181818';
+          if (currentColor === '#ffffff') {
+            setScreenColor('#181818');
+          }
           return;
         }
 
-        // Step 1: Confirmation prompt
+        // First click: ask for confirmation
         if (!lightModeConfirmStep) {
           lightModeConfirmStep = true;
           themeBtn.textContent = 'are you sure?';
           clearTimeout(confirmResetTimer);
           confirmResetTimer = setTimeout(() => {
-            lightModeConfirmStep = false;
-            if (!isLightTheme) {
+            if (!isLightTheme && !isTransitioningTheme) {
+              lightModeConfirmStep = false;
               themeBtn.textContent = 'light mode';
             }
-          }, 3000);
+          }, 4000);
           return;
         }
 
-        // Step 2: Confirmed — slow white flash & unhurried Light Mode reveal
+        // Second click: gentle bloom to pure white, hold, then dissolve into light mode
         lightModeConfirmStep = false;
         clearTimeout(confirmResetTimer);
         isTransitioningTheme = true;
@@ -344,18 +502,14 @@
         flashOverlay.style.opacity = '1';
 
         setTimeout(() => {
-          isLightTheme = true;
-          applyThemeStyles(true);
-          themeBtn.textContent = 'dark mode';
           setScreenColor('#ffffff');
-          hexInput.value = '#ffffff';
+          applyThemeStyles(true);
 
           setTimeout(() => {
-            flashOverlay.style.transition = 'opacity 3.4s cubic-bezier(0.22, 1, 0.36, 1)';
+            flashOverlay.style.transition = 'opacity 3.4s cubic-bezier(0.16, 1, 0.3, 1)';
             flashOverlay.style.opacity = '0';
 
             setTimeout(() => {
-              flashOverlay.style.transition = 'none';
               isTransitioningTheme = false;
             }, 3450);
           }, 450);
@@ -363,23 +517,40 @@
       }
 
       /**
-       * Show controls & cursor when windowed; keep bar hidden while in fullscreen.
+       * Show controls & system cursor when windowed; in fullscreen, keep system cursor
+       * hidden and briefly show only a small dot while the pointer is moving.
        */
-      function revealControls() {
+      function revealControls(e) {
         clearTimeout(inactivityTimer);
 
         if (isFullscreenActive()) {
-          // Keep the control bar completely hidden during fullscreen
-          controlBar.classList.add('opacity-0', 'pointer-events-none');
-          body.style.cursor = 'default';
-          surface.style.cursor = 'default';
+          // Completely hide the control bar and native OS cursor during fullscreen
+          controlBar.classList.add('hidden', 'opacity-0', 'pointer-events-none');
+          body.style.cursor = 'none';
+          surface.style.cursor = 'none';
 
-          inactivityTimer = setTimeout(() => {
-            body.style.cursor = 'none';
-            surface.style.cursor = 'none';
-          }, 1500);
+          if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+            cursorDot.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+            cursorDot.classList.remove('opacity-0');
+            cursorDot.classList.add('opacity-100');
+
+            inactivityTimer = setTimeout(() => {
+              cursorDot.classList.remove('opacity-100');
+              cursorDot.classList.add('opacity-0');
+            }, 350);
+          } else {
+            cursorDot.classList.remove('opacity-100');
+            cursorDot.classList.add('opacity-0');
+          }
         } else {
-          controlBar.classList.remove('opacity-0', 'pointer-events-none');
+          fullscreenClickCount = 0;
+          clearTimeout(fullscreenHintTimer);
+          fullscreenHint.classList.remove('opacity-100');
+          fullscreenHint.classList.add('opacity-0');
+
+          controlBar.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+          cursorDot.classList.remove('opacity-100');
+          cursorDot.classList.add('opacity-0');
           body.style.cursor = 'default';
           surface.style.cursor = 'default';
         }
@@ -396,29 +567,25 @@
         revealControls();
       }
 
-      // Quick color button listeners
-      colorButtons.forEach(btn => {
+      // Event Listeners: Preset Colors
+      presetBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          const hex = btn.getAttribute('data-color');
-          if (hex) {
-            setScreenColor(hex);
-            hexInput.value = hex;
-          }
+          setScreenColor(btn.dataset.color);
         });
       });
 
-      // Native color picker listener
+      // Event Listeners: Custom Color Picker & Hex Input
       colorPicker.addEventListener('input', (e) => {
-        const hex = e.target.value.toLowerCase();
-        setScreenColor(hex);
-        hexInput.value = hex;
+        setScreenColor(e.target.value);
       });
 
-      // Hex text input listeners
       hexInput.addEventListener('input', (e) => {
         const valid = normalizeHex(e.target.value);
         if (valid) {
-          setScreenColor(valid);
+          currentColor = valid;
+          body.style.backgroundColor = valid;
+          surface.style.backgroundColor = valid;
+          colorPicker.value = valid;
         }
       });
 
@@ -428,45 +595,56 @@
 
       hexInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-          const valid = normalizeHex(hexInput.value);
-          if (valid) {
-            setScreenColor(valid);
-            hexInput.value = valid;
-          } else {
-            hexInput.value = currentColor;
-          }
           hexInput.blur();
         }
       });
 
-      // Image upload, fit/fill toggle, and clear listeners
+      // Event Listeners: Image Controls, Drag & Drop, and Clipboard Paste
       imageBtn.addEventListener('click', () => imageInput.click());
-
       imageInput.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (file) loadImageFile(file);
+        if (e.target.files && e.target.files[0]) {
+          loadImageFile(e.target.files[0]);
+        }
       });
-
       imageFitBtn.addEventListener('click', toggleImageFit);
       imageClearBtn.addEventListener('click', clearImage);
 
-      // Drag-and-drop image support anywhere on screen
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay.classList.remove('opacity-0');
+        dropOverlay.classList.add('opacity-100');
+      });
+
       window.addEventListener('dragover', (e) => {
         e.preventDefault();
       });
 
-      window.addEventListener('drop', (e) => {
+      window.addEventListener('dragleave', (e) => {
         e.preventDefault();
-        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (file) loadImageFile(file);
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) {
+          dropOverlay.classList.remove('opacity-100');
+          dropOverlay.classList.add('opacity-0');
+        }
       });
 
-      // Clipboard paste image support (Ctrl+V / Cmd+V)
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        dropOverlay.classList.remove('opacity-100');
+        dropOverlay.classList.add('opacity-0');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          loadImageFile(e.dataTransfer.files[0]);
+        }
+      });
+
       window.addEventListener('paste', (e) => {
         const items = e.clipboardData && e.clipboardData.items;
         if (!items) return;
         for (let i = 0; i < items.length; i++) {
-          if (items[i].type && items[i].type.startsWith('image/')) {
+          if (items[i].type.startsWith('image/')) {
             const file = items[i].getAsFile();
             if (file) {
               loadImageFile(file);
@@ -476,27 +654,31 @@
         }
       });
 
-      // Fullscreen & Light Mode toggle listeners
+      // Event Listeners: Fullscreen & Theme
       fullscreenBtn.addEventListener('click', toggleFullscreen);
+      surface.addEventListener('click', handleFullscreenClick);
+      surface.addEventListener('dblclick', toggleFullscreen);
       themeBtn.addEventListener('click', handleThemeToggle);
 
-      // Double-click anywhere on the screen surface to toggle fullscreen
-      surface.addEventListener('dblclick', toggleFullscreen);
-
-      // Keyboard shortcuts: F to toggle fullscreen, Escape to exit theater fullscreen
+      // Keyboard Shortcuts ('F' for fullscreen, 'Escape' to exit theater fullscreen)
       window.addEventListener('keydown', (e) => {
         if (document.activeElement === hexInput) return;
         if (e.key === 'f' || e.key === 'F') {
-          e.preventDefault();
           toggleFullscreen();
         } else if (e.key === 'Escape' && isPseudoFullscreen) {
           setPseudoFullscreen(false);
         }
       });
 
-      // Track mouse/touch activity for cursor auto-hide in fullscreen
+      // Track mouse/touch activity for motion-only dot cursor in fullscreen
       ['mousemove', 'mousedown', 'touchstart'].forEach(evt => {
         window.addEventListener(evt, revealControls, { passive: true });
+      });
+
+      // Hide the dot immediately if the pointer leaves the viewport
+      document.addEventListener('mouseleave', () => {
+        cursorDot.classList.remove('opacity-100');
+        cursorDot.classList.add('opacity-0');
       });
 
       document.addEventListener('fullscreenchange', onFullscreenChange);
