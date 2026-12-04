@@ -21,8 +21,12 @@ jobs:
   fast-deploy-changed:
     name: Fast-Track Changed Files
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.fast_deployment.outputs.page_url }}
     outputs:
       has_changes: ${{ steps.diff.outputs.has_changes }}
+      fast_deployed: ${{ steps.check_live.outputs.has_live }}
     steps:
       - name: Checkout Current Source
         uses: actions/checkout@v4
@@ -57,13 +61,17 @@ jobs:
           path: live
 
       - name: Patch Live Snapshot with Changed Files
+        id: check_live
         if: steps.diff.outputs.has_changes == 'true'
         run: |
           # If gh-pages doesn't exist yet, fall back to Stage 2 full build
           if [ ! -d "live" ] || [ -z "$(ls -A live 2>/dev/null)" ]; then
+            echo "has_live=false" >> $GITHUB_OUTPUT
             echo "No previous snapshot found; skipping fast-track."
             exit 0
           fi
+
+          echo "has_live=true" >> $GITHUB_OUTPUT
 
           # Remove deleted files from live snapshot
           while IFS= read -r file; do
@@ -94,19 +102,22 @@ jobs:
                  live/package*.json live/tsconfig.json
 
       - name: Setup Pages Target (Fast-Track)
-        if: steps.diff.outputs.has_changes == 'true'
+        if: steps.check_live.outputs.has_live == 'true'
         uses: actions/configure-pages@v5
 
       - name: Bundle Fast-Track Site
-        if: steps.diff.outputs.has_changes == 'true'
-        uses: actions/upload-pages-artifact@v3
+        if: steps.check_live.outputs.has_live == 'true'
+        uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-fast
           path: live
 
       - name: Publish Changed Files Live
-        if: steps.diff.outputs.has_changes == 'true'
+        if: steps.check_live.outputs.has_live == 'true'
         id: fast_deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-fast
 
   # =========================================================
   # STAGE 2: Full Audits, Sitemap & AboutRepo
@@ -368,8 +379,9 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Bundle Complete Site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-full
           path: '.'
 
   # =========================================================
@@ -386,3 +398,5 @@ jobs:
       - name: Publish Full Build to Production
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-full
