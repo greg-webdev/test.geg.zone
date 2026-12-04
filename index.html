@@ -11,6 +11,13 @@
   <link rel="stylesheet" href="assets/home/style.css">
 </head>
 <body>
+  <svg style="position:absolute;width:0;height:0;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="rb-text-morph-filter">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 255 -110" />
+      </filter>
+    </defs>
+  </svg>
   <div id="light-flash"></div>
   <canvas id="c"></canvas>
   <div class="vignette"></div>
@@ -66,6 +73,10 @@
       <div class="panel-row">
         <span style="color:#71717a;">layout</span>
         <button id="reset-all-btn" type="button" class="text-btn">reset all</button>
+      </div>
+      <div class="panel-row">
+        <button id="color-toggle" type="button" class="text-btn">color: off</button>
+        <button id="color-type-btn" type="button" class="text-btn">violet</button>
       </div>
       <div id="scene-grid" class="scene-grid"></div>
     </div>

@@ -1870,88 +1870,81 @@ export function create2DScenes({ bind2DCanvas, chainResize, setRaf, pointer, pul
   }
 
   // =========================================================
-  // 35. 3D ROTATING DOUBLE HELIX [helix]
+  // 35. 21ST.DEV-STYLE BACKGROUND BEAMS [beams]
   // =========================================================
-  function sceneDoubleHelix() {
+  function sceneBackgroundBeams() {
     const { ctx, state } = bind2DCanvas();
-    const pairs = 34;
+    const beamCount = 26;
+    const beams = Array.from({ length: beamCount }, (_, i) => ({
+      offset: (i / beamCount - 0.5) * 1.15,
+      speed: 0.0022 + Math.random() * 0.0028,
+      prog: Math.random(),
+      len: 0.14 + Math.random() * 0.18,
+      phase: Math.random() * Math.PI * 2,
+      amp: 0.18 + Math.random() * 0.22
+    }));
+
     let t = 0;
 
+    function evalBezier(p0, p1, p2, p3, u) {
+      const m = 1 - u;
+      const m2 = m * m;
+      const u2 = u * u;
+      return {
+        x: m2 * m * p0.x + 3 * m2 * u * p1.x + 3 * m * u2 * p2.x + u2 * u * p3.x,
+        y: m2 * m * p0.y + 3 * m2 * u * p1.y + 3 * m * u2 * p2.y + u2 * u * p3.y
+      };
+    }
+
     function frame() {
-      t += 0.018;
+      t += 0.008;
       const pal = getPalette();
       ctx.fillStyle = pal.bgHex;
       ctx.fillRect(0, 0, state.width, state.height);
 
-      const cx = state.width * 0.5;
-      const cy = state.height * 0.5;
-      const span = Math.min(state.width, state.height) * 0.72;
-      const radius = Math.min(state.width, state.height) * 0.14;
-      const tilt = pointer.active ? (pointer.y / state.height - 0.5) * 0.75 : 0.22;
-      const twistSpeed = pointer.active ? (pointer.x / state.width - 0.5) * 0.8 : 0.0;
-      const pulseExpand = pulses.reduce((acc, p) => acc + (1 - p.age / p.maxAge) * 0.35, 0);
+      const w = state.width;
+      const h = state.height;
+      const mx = pointer.active ? (pointer.x / w - 0.5) * w * 0.22 : 0;
+      const my = pointer.active ? (pointer.y / h - 0.5) * h * 0.22 : 0;
+      const pulseBoost = pulses.reduce((acc, p) => acc + (1 - p.age / p.maxAge), 0);
 
-      const strandA = [];
-      const strandB = [];
+      for (let i = 0; i < beamCount; i++) {
+        const b = beams[i];
+        b.prog = (b.prog + b.speed * (1 + pulseBoost * 1.4)) % 1.35;
 
-      for (let i = 0; i < pairs; i++) {
-        const frac = i / (pairs - 1) - 0.5;
-        const yBase = frac * span;
-        const angle = frac * Math.PI * 3.4 + t * (1.2 + twistSpeed);
-        const r = radius * (1 + pulseExpand * 0.4) * (1 + 0.12 * Math.sin(t * 1.5 + frac * 4));
+        const shift = b.offset * Math.max(w, h) * 0.65;
+        const sway = Math.sin(t + b.phase) * h * 0.08;
+        const p0 = { x: -w * 0.15 + shift * 0.35, y: h * 1.12 + shift * 0.25 };
+        const p1 = { x: w * 0.25 + shift * 0.55 + mx * 0.6, y: h * (0.65 - b.amp) + sway + my * 0.6 };
+        const p2 = { x: w * 0.68 + shift * 0.45 + mx, y: h * (0.28 + b.amp * 0.5) - sway + my };
+        const p3 = { x: w * 1.15 + shift * 0.3, y: -h * 0.12 + shift * 0.2 };
 
-        const ax = Math.cos(angle) * r;
-        const az = Math.sin(angle) * r;
-        const bx = Math.cos(angle + Math.PI) * r;
-        const bz = Math.sin(angle + Math.PI) * r;
-
-        const ay = yBase * Math.cos(tilt) - az * Math.sin(tilt);
-        const az2 = yBase * Math.sin(tilt) + az * Math.cos(tilt);
-        const by = yBase * Math.cos(tilt) - bz * Math.sin(tilt);
-        const bz2 = yBase * Math.sin(tilt) + bz * Math.cos(tilt);
-
-        const pA = 600 / (600 - az2);
-        const pB = 600 / (600 - bz2);
-
-        strandA.push({ x: cx + ax * pA, y: cy + ay * pA, z: az2 / r });
-        strandB.push({ x: cx + bx * pB, y: cy + by * pB, z: bz2 / r });
-      }
-
-      // Base-pair rungs
-      ctx.lineWidth = 0.9;
-      for (let i = 0; i < pairs; i++) {
-        const a = strandA[i];
-        const b = strandB[i];
-        const depth = 0.5 + 0.25 * (a.z + b.z);
-        const alpha = Math.min(0.6, Math.max(0.06, depth * 0.22) * pal.alphaScale);
-        ctx.strokeStyle = `rgba(${pal.rgbSoft}, ${alpha.toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${pal.rgbSoft}, ${Math.min(0.18, 0.055 * pal.alphaScale).toFixed(3)})`;
+        ctx.lineWidth = 0.85;
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        ctx.moveTo(p0.x, p0.y);
+        ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
         ctx.stroke();
-      }
 
-      // Helical backbone strands & nodes
-      for (const strand of [strandA, strandB]) {
-        ctx.lineWidth = 1.4;
-        for (let i = 0; i < pairs - 1; i++) {
-          const p1 = strand[i];
-          const p2 = strand[i + 1];
-          const alpha = Math.min(0.85, Math.max(0.08, (0.35 + p1.z * 0.22) * pal.alphaScale));
+        const uEnd = b.prog;
+        const uStart = uEnd - b.len;
+        const segs = 16;
+        for (let s = 0; s < segs; s++) {
+          const f1 = uStart + (b.len * s) / segs;
+          const f2 = uStart + (b.len * (s + 1)) / segs;
+          if (f2 <= 0 || f1 >= 1) continue;
+
+          const c1 = evalBezier(p0, p1, p2, p3, Math.max(0, Math.min(1, f1)));
+          const c2 = evalBezier(p0, p1, p2, p3, Math.max(0, Math.min(1, f2)));
+          const headFade = Math.sin(((s + 0.5) / segs) * Math.PI);
+          const alpha = Math.min(0.92, headFade * (0.38 + pulseBoost * 0.22) * pal.alphaScale);
+
           ctx.strokeStyle = `rgba(${pal.rgb}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.1 + headFade * 1.4;
           ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
+          ctx.moveTo(c1.x, c1.y);
+          ctx.lineTo(c2.x, c2.y);
           ctx.stroke();
-        }
-
-        for (let i = 0; i < pairs; i++) {
-          const p = strand[i];
-          const alpha = Math.min(0.95, Math.max(0.1, (0.4 + p.z * 0.28) * pal.alphaScale));
-          ctx.fillStyle = `rgba(${pal.rgb}, ${alpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(1.2, 2.4 + p.z * 1.1), 0, Math.PI * 2);
-          ctx.fill();
         }
       }
 
@@ -1983,6 +1976,6 @@ export function create2DScenes({ bind2DCanvas, chainResize, setRaf, pointer, pul
     sceneNBodyOrbit,
     sceneOrigamiMesh,
     sceneSpirographHarmonic,
-    sceneDoubleHelix
+    sceneBackgroundBeams
   };
 }

@@ -277,14 +277,14 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
         float warp = rs / max(r, 0.001);
         vec2 lensed = p * (1.0 + 0.48 * warp * warp);
 
-        // Tilted accretion disk plane
+        // Tilted accretion disk plane (seam-free periodic swirl)
         float tilt = 0.38 + (m.y * 0.18) * u_mouse.z;
         vec2 diskP = vec2(lensed.x, lensed.y / max(0.22, tilt));
         float dr = length(diskP);
-        float dAng = atan(diskP.y, diskP.x);
+        float dAng = dr > 0.0001 ? atan(diskP.y, diskP.x) : 0.0;
 
         float swirl = dAng + 3.2 / (dr + 0.18) - u_time * (0.85 + 0.35 * u_mouse.z);
-        float bands = fbm(vec2(dr * 10.0 - u_time * 0.4, swirl * 2.0 + u_seed));
+        float bands = fbm(vec2(dr * 8.0 - u_time * 0.35 + cos(swirl) * 1.3, sin(swirl) * 1.3 + u_seed));
         float ringMask = smoothstep(0.18, 0.28, dr) * smoothstep(0.95, 0.32, dr);
         float doppler = 0.65 + 0.35 * cos(dAng + 0.6);
         float disk = ringMask * (0.35 + 0.85 * bands) * doppler;
@@ -400,8 +400,10 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
 
-        float md = length(uv - m);
-        vec2 warped = uv + normalize(uv - m + 0.0001) * exp(-md * 4.0) * 0.14 * u_mouse.z;
+        vec2 diff = uv - m;
+        float md = length(diff);
+        vec2 dir = md > 0.0001 ? diff / md : vec2(0.0);
+        vec2 warped = uv + dir * exp(-md * 4.0) * 0.14 * u_mouse.z;
         vec2 p = warped * 4.5 + vec2(u_time * 0.06, -u_time * 0.04);
 
         vec2 ip = floor(p);
@@ -415,7 +417,8 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
           for (int x = -1; x <= 1; x++) {
             vec2 g = vec2(float(x), float(y));
             vec2 o = hash2(ip + g + u_seed);
-            o = 0.5 + 0.42 * sin(u_time * 0.65 + 6.2831 * o);
+            // Keep jitter <= 0.29 so nearest points never fall outside 3x3 neighborhood
+            o = 0.5 + 0.29 * sin(u_time * 0.65 + 6.2831 * o);
             vec2 r = g + o - fp;
             float d = dot(r, r);
             if (d < d1) {
@@ -430,7 +433,9 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
 
         float edgeDist = sqrt(d2) - sqrt(d1);
         float edge = 1.0 - smoothstep(0.015, 0.09, edgeDist);
-        float facet = 0.5 + 0.5 * dot(normalize(bestOffset + 0.001), vec2(0.707, 0.707));
+        float bLen = length(bestOffset);
+        vec2 bNorm = bLen > 0.0001 ? bestOffset / bLen : vec2(0.707, 0.707);
+        float facet = 0.5 + 0.5 * dot(bNorm, vec2(0.707, 0.707));
         float pulseRing = exp(-abs(md - (1.0 - u_pulse) * 1.1) * 26.0) * u_pulse * 0.7;
 
         float lum = clamp(edge * 0.85 + facet * 0.22 + pulseRing, 0.0, 1.0);
@@ -588,13 +593,13 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
           vec3 p = ro + rd * t;
           vec3 n = calcNormal(p);
 
-          // Crisp surface grid contour lines
-          vec3 g = abs(fract(p * 2.5 - 0.5) - 0.5) / (0.04 + t * 0.015);
+          // Crisp surface grid contour lines (faded with distance to prevent aliasing)
+          vec3 g = abs(fract(p * 2.5 - 0.5) - 0.5) / (0.045 + t * 0.025);
           float wire = 1.0 - min(min(g.x, g.y), min(g.y, g.z));
-          wire = smoothstep(0.15, 0.85, wire);
+          wire = smoothstep(0.15, 0.85, wire) * exp(-t * 0.22);
 
           float diff = max(0.0, dot(n, normalize(vec3(0.6, 0.8, -0.5))));
-          float rim = pow(1.0 - max(0.0, dot(n, -rd)), 2.5);
+          float rim = pow(max(0.0001, 1.0 - max(0.0, dot(n, -rd))), 2.5);
           float ao = 1.0 - steps / 56.0;
           float fog = exp(-t * 0.13);
           float pulseWave = exp(-abs(fract(t * 0.12) - (1.0 - u_pulse)) * 18.0) * u_pulse * 0.9;
@@ -647,9 +652,11 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
 
-        float md = length(uv - m);
+        vec2 diff = uv - m;
+        float md = length(diff);
+        vec2 dir = md > 0.0001 ? diff / md : vec2(0.0);
         vec2 p = uv * 5.0 + vec2(u_seed * 0.1);
-        p += normalize(uv - m + 0.0001) * exp(-md * 3.5) * 0.55 * u_mouse.z;
+        p += dir * exp(-md * 3.5) * 0.55 * u_mouse.z;
 
         float t = u_time * 0.25;
         float n1 = noise(p + vec2(sin(t), cos(t * 0.8)));
@@ -661,7 +668,7 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
         float edge = 1.0 - abs(stripes);
         float pulseRing = exp(-abs(md - (1.0 - u_pulse) * 1.15) * 24.0) * u_pulse * 0.7;
 
-        float lum = clamp(ridge * 0.42 + pow(max(0.0, edge), 4.0) * 0.65 + pulseRing, 0.0, 1.0);
+        float lum = clamp(ridge * 0.42 + pow(max(0.0001, edge), 4.0) * 0.65 + pulseRing, 0.0, 1.0);
         vec3 col = mix(u_bg, u_mid, smoothstep(0.05, 0.55, lum));
         col = mix(col, u_fg, smoothstep(0.5, 1.0, lum));
         gl_FragColor = vec4(col, 1.0);

@@ -1,4 +1,4 @@
-import { parseQueryConfig, serializeQueryConfig, formatTime, pickNextIndex } from './url-state.js';
+import { parseQueryConfig, parseColorConfig, serializeQueryConfig, formatTime, pickNextIndex } from './url-state.js';
 import { createSceneRunner } from './scene-runner.js';
 import { create2DScenes } from './scenes-2d.js';
 import { createWebGLScenes } from './scenes-webgl.js';
@@ -18,11 +18,48 @@ const sitemapLink = document.getElementById('sitemap-link');
 const deleteZone = document.getElementById('delete-zone');
 const deleteZoneLabel = document.getElementById('delete-zone-label');
 const resetAllBtn = document.getElementById('reset-all-btn');
+const colorToggle = document.getElementById('color-toggle');
+const colorTypeBtn = document.getElementById('color-type-btn');
 
 // Theme & Palette Management
 let isLightMode = false;
 let lightConfirmState = 0; // 0: default, 1: "are you sure?", 2: animating/active
 let isBackroomsActive = false;
+let colorEnabled = false;
+let colorType = 'violet';
+
+const COLOR_PRESETS = {
+  violet:  [167, 139, 250],
+  cyan:    [56,  189, 248],
+  emerald: [52,  211, 153],
+  rose:    [251, 113, 133],
+  amber:   [251, 191, 36],
+  crimson: [248, 113, 113],
+  rainbow: null
+};
+const COLOR_KEYS = Object.keys(COLOR_PRESETS);
+
+function hslToRgb(h, s, l) {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => {
+    const k = (n + h * 12) % 12;
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return [f(0), f(8), f(4)];
+}
+
+function resolveColorRgb(type) {
+  if (type === 'rainbow') {
+    return hslToRgb((performance.now() * 0.00008) % 1, 0.78, isLightMode ? 0.44 : 0.68);
+  }
+  if (COLOR_PRESETS[type]) return COLOR_PRESETS[type];
+  const hexMatch = String(type).match(/^#?([0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const n = parseInt(hexMatch[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  return COLOR_PRESETS.violet;
+}
 
 const LIGHT_PALETTE = Object.freeze({
   bgHex: '#f4f4f5',
@@ -46,7 +83,34 @@ const DARK_PALETTE = Object.freeze({
 });
 
 function getPalette() {
-  return (isLightMode && !isBackroomsActive) ? LIGHT_PALETTE : DARK_PALETTE;
+  const base = (isLightMode && !isBackroomsActive) ? LIGHT_PALETTE : DARK_PALETTE;
+  if (!colorEnabled || isBackroomsActive) return base;
+
+  const [r0, g0, b0] = resolveColorRgb(colorType);
+  const r = isLightMode ? Math.round(r0 * 0.72) : r0;
+  const g = isLightMode ? Math.round(g0 * 0.72) : g0;
+  const b = isLightMode ? Math.round(b0 * 0.72) : b0;
+
+  const fgVec = [r / 255, g / 255, b / 255];
+  const midVec = [
+    base.bgVec[0] + (fgVec[0] - base.bgVec[0]) * 0.42,
+    base.bgVec[1] + (fgVec[1] - base.bgVec[1]) * 0.42,
+    base.bgVec[2] + (fgVec[2] - base.bgVec[2]) * 0.42
+  ];
+  const sr = Math.round(r * 0.8 + (isLightMode ? 30 : 220) * 0.2);
+  const sg = Math.round(g * 0.8 + (isLightMode ? 30 : 220) * 0.2);
+  const sb = Math.round(b * 0.8 + (isLightMode ? 30 : 220) * 0.2);
+
+  return {
+    bgHex: base.bgHex,
+    bgFade: base.bgFade,
+    bgVec: base.bgVec,
+    midVec,
+    fgVec,
+    rgb: `${r}, ${g}, ${b}`,
+    rgbSoft: `${sr}, ${sg}, ${sb}`,
+    alphaScale: base.alphaScale
+  };
 }
 
 lightModeBtn.addEventListener('click', (e) => {
@@ -117,8 +181,9 @@ window.addEventListener('pointerdown', (e) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
   pointer.active = true;
-  pointer.down = true;
-  if (!e.target.closest('.hud-wrapper') && !e.target.closest('.draggable-item') && !e.target.closest('nav')) {
+  const isUiTarget = Boolean(e.target.closest('button, a, input, select, textarea, .hud-wrapper, .hud-left, .incari-overlay, .draggable-item, nav'));
+  if (!isUiTarget) {
+    pointer.down = true;
     spawnPulse(e.clientX, e.clientY);
   }
 }, { passive: true });
@@ -521,6 +586,103 @@ resetAllBtn.addEventListener('click', () => {
   });
 })();
 
+// ReactBits-style Text Morph helper + Hero & Menu morph
+const morphGlyphs = 'abcdefghijklmnopqrstuvwxyz0123456789';
+function scrambleLike(str) {
+  return str.replace(/[^\s]/g, () => morphGlyphs[Math.floor(Math.random() * morphGlyphs.length)]);
+}
+
+function morphElementText(el, { delay = 0, duration = 0.75, restorePlainText = false } = {}) {
+  if (!el || typeof window.gsap === 'undefined') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+  const gsap = window.gsap;
+  if (el._morphTl) {
+    el._morphTl.kill();
+    el._morphTl = null;
+  }
+
+  const text = el.dataset.morphOrig || el.textContent.replace(/\s+/g, ' ').trim();
+  el.dataset.morphOrig = text;
+  el.textContent = '';
+
+  const wrap = document.createElement('span');
+  wrap.className = 'morph-wrap morphing';
+
+  const ghost = document.createElement('span');
+  ghost.className = 'morph-layer morph-layer--ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.textContent = scrambleLike(text);
+
+  const target = document.createElement('span');
+  target.className = 'morph-layer';
+  target.textContent = text;
+
+  wrap.appendChild(ghost);
+  wrap.appendChild(target);
+  el.appendChild(wrap);
+
+  gsap.set(ghost, { opacity: 0, filter: 'blur(5px)', scale: 0.94, y: 4 });
+  gsap.set(target, { opacity: 0, filter: 'blur(10px)', scale: 0.94, y: 4 });
+
+  const tl = gsap.timeline({ delay });
+  el._morphTl = tl;
+  tl.to(ghost, {
+    opacity: 0.72,
+    scale: 1,
+    y: 0,
+    duration: duration * 0.28,
+    ease: 'power2.out'
+  }, 0)
+  .to(ghost, {
+    opacity: 0,
+    filter: 'blur(12px)',
+    duration: duration * 0.82,
+    ease: 'power2.inOut'
+  }, duration * 0.15)
+  .to(target, {
+    opacity: 1,
+    filter: 'blur(0px)',
+    scale: 1,
+    y: 0,
+    duration,
+    ease: 'power3.out',
+    onComplete: () => {
+      el._morphTl = null;
+      delete el.dataset.morphOrig;
+      if (restorePlainText) {
+        el.textContent = text;
+      } else {
+        wrap.classList.remove('morphing');
+        ghost.remove();
+        gsap.set(target, { clearProps: 'filter,transform,opacity' });
+      }
+    }
+  }, duration * 0.15);
+}
+
+(function initHeroTextMorph() {
+  const ids = ['domain-heading', 'desc-heading', 'sitemap-link'];
+  ids.forEach((id, idx) => {
+    morphElementText(document.getElementById(id), {
+      delay: 0.22 + idx * 0.16,
+      duration: 0.78,
+      restorePlainText: false
+    });
+  });
+})();
+
+function morphSettingsMenu() {
+  const targets = settingsPanel.querySelectorAll('.panel-row .text-btn, .panel-row > span, .scene-item:not(.hidden-filter)');
+  targets.forEach((el, idx) => {
+    morphElementText(el, {
+      delay: Math.min(idx * 0.012, 0.28),
+      duration: 0.42,
+      restorePlainText: true
+    });
+  });
+}
+
 
 // Background Engine & HUD
 const runner = createSceneRunner({
@@ -563,7 +725,7 @@ const sceneRegistry = [
   { name: 'flow',      fn: d2Scenes.sceneCurlFlowField },
   { name: 'geodesic',  fn: d2Scenes.sceneGeodesicSphere },
   { name: 'glitch',    fn: d2Scenes.sceneLetterGlitch },
-  { name: 'helix',     fn: d2Scenes.sceneDoubleHelix },
+  { name: 'beams',     fn: d2Scenes.sceneBackgroundBeams },
   { name: 'julia',     fn: webglScenes.sceneJuliaFractalShader },
   { name: 'kaleido',   fn: webglScenes.sceneKaleidoscopeShader },
   { name: 'lorenz',    fn: d2Scenes.sceneLorenzAttractor },
@@ -585,12 +747,15 @@ const sceneRegistry = [
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 const config = parseQueryConfig(window.location.search, sceneRegistry.map((s) => s.name));
+const colorConfig = parseColorConfig(window.location.search);
+colorEnabled = colorConfig.color;
+colorType = colorConfig.colorcolor;
 let currentIdx = -1;
 
 function syncUrlState() {
   if (isBackroomsActive || currentIdx < 0) return;
   const name = sceneRegistry[currentIdx].name;
-  const newQuery = serializeQueryConfig(name, config.stay);
+  const newQuery = serializeQueryConfig(name, config.stay, colorEnabled, colorType);
   try {
     window.history.replaceState(null, '', window.location.pathname + newQuery);
   } catch (_) {}
@@ -600,9 +765,24 @@ function updateHud() {
   if (!isBackroomsActive && currentIdx < 0) return;
   const name = isBackroomsActive ? 'backrooms' : sceneRegistry[currentIdx].name;
 
-  stayToggle.textContent = `stay: ${config.stay ? 'on' : 'off'}`;
+  if (!stayToggle._morphTl) {
+    stayToggle.textContent = `stay: ${config.stay ? 'on' : 'off'}`;
+  }
   stayToggle.classList.toggle('active', config.stay);
-  durationToggle.textContent = `timer: ${durations[durationIdx].label}`;
+  if (!durationToggle._morphTl) {
+    durationToggle.textContent = `timer: ${durations[durationIdx].label}`;
+  }
+  if (colorToggle && !colorToggle._morphTl) {
+    colorToggle.textContent = `color: ${colorEnabled ? 'on' : 'off'}`;
+  }
+  if (colorToggle) colorToggle.classList.toggle('active', colorEnabled);
+  if (colorTypeBtn && !colorTypeBtn._morphTl) {
+    colorTypeBtn.textContent = colorType;
+  }
+  if (colorTypeBtn) {
+    colorTypeBtn.classList.toggle('active', colorEnabled);
+    colorTypeBtn.style.opacity = colorEnabled ? '' : '0.45';
+  }
 
   if (config.stay) {
     countdownBtn.textContent = `${name} · stay`;
@@ -684,22 +864,71 @@ function startBackroomsEasterEgg() {
   scheduleNextTransition();
 }
 
+// 21st.dev-style Sliding-Pill Command Menu for #scene-grid
+const sceneSearch = document.createElement('input');
+sceneSearch.type = 'text';
+sceneSearch.className = 'scene-search';
+sceneSearch.placeholder = 'filter scenes...';
+sceneSearch.setAttribute('aria-label', 'Filter background scenes');
+sceneGrid.parentNode.insertBefore(sceneSearch, sceneGrid);
+
+const scenePill = document.createElement('div');
+scenePill.className = 'scene-pill';
+sceneGrid.appendChild(scenePill);
+
+const sceneButtons = [];
+
+function movePillTo(btn) {
+  if (!btn || btn.classList.contains('hidden-filter')) {
+    scenePill.style.opacity = '0';
+    return;
+  }
+  scenePill.style.opacity = '1';
+  scenePill.style.width = `${btn.offsetWidth}px`;
+  scenePill.style.height = `${btn.offsetHeight}px`;
+  scenePill.style.transform = `translate3d(${btn.offsetLeft}px, ${btn.offsetTop}px, 0)`;
+}
+
 sceneRegistry.forEach((scene, idx) => {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'scene-item';
   btn.textContent = scene.name;
+  btn.addEventListener('pointerenter', () => movePillTo(btn));
+  btn.addEventListener('focus', () => movePillTo(btn));
   btn.addEventListener('click', () => {
+    movePillTo(btn);
     if (idx === currentIdx) return;
     fadeToScene(() => idx, 350);
   });
   sceneGrid.appendChild(btn);
+  sceneButtons.push(btn);
+});
+
+sceneGrid.addEventListener('pointerleave', () => {
+  const activeBtn = currentIdx >= 0 ? sceneButtons[currentIdx] : null;
+  movePillTo(activeBtn);
+});
+
+sceneSearch.addEventListener('input', () => {
+  const q = sceneSearch.value.trim().toLowerCase();
+  for (let i = 0; i < sceneButtons.length; i++) {
+    const match = !q || sceneRegistry[i].name.includes(q);
+    sceneButtons[i].classList.toggle('hidden-filter', !match);
+  }
+  const activeBtn = currentIdx >= 0 ? sceneButtons[currentIdx] : null;
+  movePillTo(activeBtn);
 });
 
 countdownBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   const isOpen = settingsPanel.classList.toggle('open');
   countdownBtn.classList.toggle('open', isOpen);
+  if (isOpen) {
+    const activeBtn = currentIdx >= 0 ? sceneButtons[currentIdx] : null;
+    requestAnimationFrame(() => movePillTo(activeBtn));
+    morphSettingsMenu();
+  }
 });
 
 settingsPanel.addEventListener('click', (e) => {
@@ -729,6 +958,27 @@ durationToggle.addEventListener('click', () => {
 nextBtn.addEventListener('click', () => {
   fadeToScene(() => pickNextIndex(sceneRegistry.length, currentIdx), 350);
 });
+
+if (colorToggle) {
+  colorToggle.addEventListener('click', () => {
+    colorEnabled = !colorEnabled;
+    syncUrlState();
+    updateHud();
+  });
+}
+
+if (colorTypeBtn) {
+  colorTypeBtn.addEventListener('click', () => {
+    if (!colorEnabled) {
+      colorEnabled = true;
+    } else {
+      const cur = COLOR_KEYS.indexOf(colorType);
+      colorType = COLOR_KEYS[(cur + 1) % COLOR_KEYS.length];
+    }
+    syncUrlState();
+    updateHud();
+  });
+}
 
 // Bottom-left 20-line sliding section & launch sequence
 (function initIncariSection() {
@@ -885,5 +1135,5 @@ if (initialIdx === -1) {
 if (config.requestedName === 'backrooms' || (!config.requestedName && Math.random() < 0.01)) {
   startBackroomsEasterEgg();
 } else {
-  startScene(initialIdx, Boolean(config.requestedName || config.stay));
+  startScene(initialIdx, Boolean(config.requestedName || config.stay || colorConfig.color));
 }

@@ -37,8 +37,38 @@ export function parseQueryConfig(search, sceneNames) {
   return { requestedName, stay };
 }
 
-export function serializeQueryConfig(name, stay) {
-  return stay ? `?=${name}&stay=1` : `?=${name}`;
+export function parseColorConfig(search) {
+  const raw = String(search || '').replace(/^\?/, '');
+  const tokens = raw
+    .split('&')
+    .map((t) => {
+      try {
+        return decodeURIComponent(t).trim().toLowerCase();
+      } catch (_) {
+        return t.trim().toLowerCase();
+      }
+    })
+    .filter(Boolean);
+
+  let color = false;
+  let colorcolor = 'violet';
+  for (const token of tokens) {
+    if (token === 'color=true' || token === 'color=1' || token === 'color') {
+      color = true;
+    } else if (token.startsWith('colorcolor=')) {
+      const val = token.slice('colorcolor='.length).trim();
+      if (val) colorcolor = val;
+    }
+  }
+  return { color, colorcolor };
+}
+
+export function serializeQueryConfig(name, stay, color = false, colorcolor = 'violet') {
+  let query = stay ? `?=${name}&stay=1` : `?=${name}`;
+  if (color) {
+    query += `&color=true&colorcolor=${encodeURIComponent(colorcolor || 'violet')}`;
+  }
+  return query;
 }
 
 export function formatTime(ms) {
