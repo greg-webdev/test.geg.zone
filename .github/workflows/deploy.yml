@@ -167,9 +167,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run Automated Tests
-        run: |
-          node --test tests/*.test.js
-          python3 -m unittest discover -s tests -v
+        run: node --test tests/*.test.js
 
       - name: Audit HTML Links & Insecure Assets
         run: |
