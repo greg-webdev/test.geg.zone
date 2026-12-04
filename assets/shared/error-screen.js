@@ -156,13 +156,73 @@
     animate();
   }
 
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function buildErrorScreenMarkup(opts) {
+    const code = escapeHtml(opts.code || '404');
+    const sub = escapeHtml(opts.sub || 'Error');
+    const desc = escapeHtml(opts.desc || '');
+    return (
+      '<div class="error-screen">' +
+        '<canvas id="bg-canvas" class="error-bg"></canvas>' +
+        '<div class="error-vignette"></div>' +
+        '<main class="error-main">' +
+          '<h1 class="error-code">' + code + '</h1>' +
+          '<h2 class="error-sub">' + sub + '</h2>' +
+          '<p class="error-desc">' + desc + '</p>' +
+          '<nav aria-label="Error navigation" class="error-nav">' +
+            '<a href="/">Return Home</a>' +
+            '<button type="button" id="action-back">Go back</button>' +
+          '</nav>' +
+        '</main>' +
+      '</div>'
+    );
+  }
+
+  function renderErrorScreen(container, options) {
+    if (!container) return;
+    const opts = options || {};
+    container.innerHTML = buildErrorScreenMarkup(opts);
+    initErrorScreen({
+      canvas: container.querySelector ? container.querySelector('#bg-canvas') : document.getElementById('bg-canvas'),
+      backButton: container.querySelector ? container.querySelector('#action-back') : document.getElementById('action-back')
+    });
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      buildErrorScreenMarkup,
+      renderErrorScreen,
+      initErrorScreen
+    };
+    return;
+  }
+
+  window.renderErrorScreen = renderErrorScreen;
   window.initErrorScreen = initErrorScreen;
 
+  function bootErrorScreen() {
+    const root = document.getElementById('error-root');
+    if (root) {
+      renderErrorScreen(root, {
+        code: root.getAttribute('data-code'),
+        sub: root.getAttribute('data-sub'),
+        desc: root.getAttribute('data-desc')
+      });
+      return;
+    }
+    if (document.getElementById('bg-canvas')) initErrorScreen();
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      if (document.getElementById('bg-canvas')) initErrorScreen();
-    });
-  } else if (document.getElementById('bg-canvas')) {
-    initErrorScreen();
+    document.addEventListener('DOMContentLoaded', bootErrorScreen);
+  } else {
+    bootErrorScreen();
   }
 })();

@@ -2,7 +2,6 @@ import { parseQueryConfig, parseColorConfig, serializeQueryConfig, formatTime, p
 import { createSceneRunner } from './scene-runner.js';
 import { create2DScenes } from './scenes-2d.js';
 import { createWebGLScenes } from './scenes-webgl.js';
-import { createBackroomsScene } from './backrooms.js';
 
 let canvas = document.getElementById('c');
 const countdownBtn = document.getElementById('countdown-btn');
@@ -165,6 +164,7 @@ const pulses = [];
 function spawnPulse(x, y) {
   pulses.push({ x, y, age: 0, maxAge: 110 });
   if (pulses.length > 8) pulses.shift();
+  wakePhysics();
 }
 
 window.addEventListener('pointermove', (e) => {
@@ -175,6 +175,7 @@ window.addEventListener('pointermove', (e) => {
   pointer.x = nx;
   pointer.y = ny;
   pointer.active = true;
+  wakePhysics();
 }, { passive: true });
 
 window.addEventListener('pointerdown', (e) => {
@@ -301,6 +302,7 @@ function computeSitemapTarget() {
   sitemapState.targetX = window.innerWidth * 0.5 - baseCenterX;
   sitemapState.targetY = window.innerHeight * 0.5 - baseCenterY;
   sitemapState.settled = false;
+  wakePhysics();
 }
 
 function syncItemsUI() {
@@ -319,9 +321,21 @@ function syncItemsUI() {
   computeSitemapTarget();
 }
 
+let physicsRafId = null;
+
+function wakePhysics() {
+  if (physicsRafId === null) {
+    physicsRafId = requestAnimationFrame(animateDraggablesPhysics);
+  }
+}
+
 function animateDraggablesPhysics() {
+  physicsRafId = null;
+
   pointer.vx *= 0.85;
   pointer.vy *= 0.85;
+  if (Math.abs(pointer.vx) < 0.05) pointer.vx = 0;
+  if (Math.abs(pointer.vy) < 0.05) pointer.vy = 0;
 
   for (let i = pulses.length - 1; i >= 0; i--) {
     pulses[i].age++;
@@ -349,9 +363,18 @@ function animateDraggablesPhysics() {
     deleteZoneLabel.textContent = armed ? 'release to hide' : 'drag here to hide';
   }
 
-  requestAnimationFrame(animateDraggablesPhysics);
+  const needsNextFrame =
+    Boolean(activeDragItem) ||
+    pulses.length > 0 ||
+    pointer.vx !== 0 ||
+    pointer.vy !== 0 ||
+    !sitemapState.settled ||
+    draggables.some((d) => d.visible && !d.settled);
+
+  if (needsNextFrame) {
+    physicsRafId = requestAnimationFrame(animateDraggablesPhysics);
+  }
 }
-requestAnimationFrame(animateDraggablesPhysics);
 
 window.addEventListener('resize', computeSitemapTarget);
 
@@ -373,6 +396,7 @@ draggables.forEach((item) => {
     if (e.pointerId !== undefined && item.el.setPointerCapture) {
       try { item.el.setPointerCapture(e.pointerId); } catch (err) {}
     }
+    wakePhysics();
   });
 
   item.toggleBtn.addEventListener('click', () => {
@@ -404,6 +428,7 @@ function finishDrag() {
     isArmedForDelete = false;
     item.targetX += 110;
     item.settled = false;
+    wakePhysics();
     item.el.classList.add('hiding-item');
     clearTimeout(item.hideTimer);
     item.hideTimer = setTimeout(() => {
@@ -431,9 +456,10 @@ resetAllBtn.addEventListener('click', () => {
     }
   }
   syncItemsUI();
+  wakePhysics();
 });
 
-// Welcome StrokeText Animation (GSAP)
+// Welcome StrokeText Animation (native Web Animations API, zero CDN deps)
 (function initWelcomeStrokeText() {
   const heading = document.getElementById('welcome-heading');
   const root = document.getElementById('welcome-stroke-root');
@@ -445,32 +471,25 @@ resetAllBtn.addEventListener('click', () => {
 
   const TEXT = 'Welcome';
   const STROKE_WIDTH = 1.4;
-  const DRAW_DURATION = 1.6;
-  const FILL_DELAY = 0.2;
-  const STAGGER = 0.05;
-  const EASE = 'power2.out';
+  const DRAW_MS = 1600;
+  const FILL_DELAY_MS = 200;
+  const STAGGER_MS = 50;
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
-  const strokeChars = [];
-  const fillChars = [];
-  for (const ch of Array.from(TEXT)) {
+  const strokeChars = Array.from(TEXT, (ch) => {
     const ts = document.createElementNS(SVG_NS, 'tspan');
     ts.setAttribute('data-stroke-char', 'true');
     ts.textContent = ch;
     strokeTextEl.appendChild(ts);
-    strokeChars.push(ts);
-
-    const tf = document.createElementNS(SVG_NS, 'tspan');
-    tf.setAttribute('data-fill-char', 'true');
-    tf.textContent = ch;
-    fillTextEl.appendChild(tf);
-    fillChars.push(tf);
-  }
+    return ts;
+  });
+  fillTextEl.textContent = TEXT;
 
   let box = null;
   let currentFontSize = 128;
-  let timeline = null;
-  let redraw = null;
+  let introDone = false;
+  let redrawing = false;
+  let wipeRaf = null;
 
   function applyFontStyles() {
     const cs = window.getComputedStyle(heading);
@@ -485,53 +504,50 @@ resetAllBtn.addEventListener('click', () => {
     Object.assign(fillTextEl.style, styleObj);
   }
 
+  function animateWipe(startMs, durationMs) {
+    cancelAnimationFrame(wipeRaf);
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - startMs) / durationMs));
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      wipeRectEl.setAttribute('width', String(box.width * eased));
+      if (t < 1) {
+        wipeRaf = requestAnimationFrame(step);
+      } else {
+        introDone = true;
+      }
+    };
+    wipeRaf = requestAnimationFrame(step);
+  }
+
   function playAnimation() {
-    if (typeof window.gsap === 'undefined') {
-      svg.style.visibility = 'visible';
-      wipeRectEl.setAttribute('x', box.x);
-      wipeRectEl.setAttribute('y', box.y);
-      wipeRectEl.setAttribute('width', box.width);
-      wipeRectEl.setAttribute('height', box.height);
-      return;
-    }
-
-    const gsap = window.gsap;
     const dash = Math.max(currentFontSize * 7, 200);
-    const fillDuration = Math.max(0.4, DRAW_DURATION * 0.5);
-    const startFrame = { x: box.x, y: box.y, width: 0, height: box.height };
-    const endFrame = { x: box.x, y: box.y, width: box.width, height: box.height };
-    const targets = [...strokeChars, ...fillChars, wipeRectEl];
-
-    gsap.killTweensOf(targets);
-    timeline?.kill();
-    redraw?.kill();
-
-    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) {
-      gsap.set(strokeChars, { strokeDasharray: dash, strokeDashoffset: 0, strokeOpacity: 1 });
-      gsap.set(fillChars, { opacity: 1 });
-      gsap.set(wipeRectEl, { attr: endFrame });
-      svg.style.visibility = 'visible';
-      return;
-    }
-
-    gsap.set(strokeChars, { strokeDasharray: dash, strokeDashoffset: dash, strokeOpacity: 1 });
-    gsap.set(fillChars, { opacity: 1 });
-    gsap.set(wipeRectEl, { attr: startFrame });
+    wipeRectEl.setAttribute('x', box.x);
+    wipeRectEl.setAttribute('y', box.y);
+    wipeRectEl.setAttribute('height', box.height);
     svg.style.visibility = 'visible';
 
-    timeline = gsap.timeline({ defaults: { overwrite: 'auto' } });
-    timeline.to(strokeChars, {
-      strokeDashoffset: 0,
-      duration: DRAW_DURATION,
-      ease: EASE,
-      stagger: STAGGER
-    }, 0);
-    timeline.to(wipeRectEl, {
-      attr: endFrame,
-      duration: fillDuration,
-      ease: 'power2.inOut'
-    }, DRAW_DURATION + FILL_DELAY);
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || typeof strokeChars[0].animate !== 'function') {
+      strokeChars.forEach((el) => {
+        el.style.strokeDasharray = `${dash}`;
+        el.style.strokeDashoffset = '0';
+      });
+      wipeRectEl.setAttribute('width', box.width);
+      introDone = true;
+      return;
+    }
+
+    introDone = false;
+    wipeRectEl.setAttribute('width', '0');
+    strokeChars.forEach((el, idx) => {
+      el.style.strokeDasharray = `${dash}`;
+      el.style.strokeDashoffset = `${dash}`;
+      el.animate(
+        [{ strokeDashoffset: dash }, { strokeDashoffset: 0 }],
+        { duration: DRAW_MS, delay: idx * STAGGER_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
+    });
+    animateWipe(performance.now() + DRAW_MS + FILL_DELAY_MS, Math.max(400, DRAW_MS * 0.5));
   }
 
   function measure() {
@@ -553,13 +569,15 @@ resetAllBtn.addEventListener('click', () => {
       height: bbox.height + pad * 2
     };
 
-    const unchanged = box &&
+    if (
+      box &&
       Math.abs(box.x - next.x) < 0.5 &&
       Math.abs(box.width - next.width) < 0.5 &&
       Math.abs(box.y - next.y) < 0.5 &&
-      Math.abs(box.height - next.height) < 0.5;
-
-    if (unchanged) return;
+      Math.abs(box.height - next.height) < 0.5
+    ) {
+      return;
+    }
     box = next;
     svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`);
     root.style.setProperty('--stroke-text-width', `${box.width}px`);
@@ -568,21 +586,25 @@ resetAllBtn.addEventListener('click', () => {
 
   measure();
   document.fonts?.ready?.then(measure).catch(() => {});
-
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(measure);
-    observer.observe(heading);
-  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(heading);
 
   heading.addEventListener('pointerenter', () => {
-    if (typeof window.gsap === 'undefined' || heading.classList.contains('dragging')) return;
-    if (!timeline || timeline.progress() < 1 || redraw?.isActive()) return;
+    if (!introDone || redrawing || heading.classList.contains('dragging')) return;
+    if (typeof strokeChars[0].animate !== 'function') return;
+    redrawing = true;
     const dash = Math.max(currentFontSize * 7, 200);
-    redraw?.kill();
-    redraw = window.gsap.timeline()
-      .to(strokeChars, { strokeOpacity: 0, duration: 0.2, ease: 'power1.out' })
-      .set(strokeChars, { strokeDashoffset: dash, strokeOpacity: 1 })
-      .to(strokeChars, { strokeDashoffset: 0, duration: DRAW_DURATION * 0.8, ease: EASE, stagger: STAGGER });
+    const anims = strokeChars.map((el, idx) =>
+      el.animate(
+        [
+          { strokeOpacity: 1, strokeDashoffset: 0, offset: 0 },
+          { strokeOpacity: 0, strokeDashoffset: 0, offset: 0.12 },
+          { strokeOpacity: 1, strokeDashoffset: dash, offset: 0.13 },
+          { strokeOpacity: 1, strokeDashoffset: 0, offset: 1 }
+        ],
+        { duration: DRAW_MS * 0.9, delay: idx * STAGGER_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      ).finished
+    );
+    Promise.all(anims).finally(() => { redrawing = false; });
   });
 })();
 
@@ -694,7 +716,6 @@ const runner = createSceneRunner({
 });
 const d2Scenes = create2DScenes(runner);
 const webglScenes = createWebGLScenes(runner, d2Scenes);
-const sceneBackroomsWalkShader = createBackroomsScene(runner, d2Scenes.sceneCanyonTerrain);
 
 let cycleTimer = null;
 let fadeTimer = null;
@@ -860,7 +881,7 @@ function startBackroomsEasterEgg() {
 
   currentIdx = -1;
   runner.resetCanvas();
-  sceneBackroomsWalkShader();
+  webglScenes.sceneBackroomsWalkShader();
   scheduleNextTransition();
 }
 
@@ -979,144 +1000,6 @@ if (colorTypeBtn) {
     updateHud();
   });
 }
-
-// Bottom-left 20-line sliding section & launch sequence
-(function initIncariSection() {
-  const openBtn = document.getElementById('incari-open-btn');
-  const overlay = document.getElementById('incari-overlay');
-  const slicesEl = document.getElementById('incari-slices');
-  const statusEl = document.getElementById('incari-status');
-  const closeBtn = document.getElementById('incari-close-btn');
-
-  const step1Box = document.getElementById('incari-step1');
-  const step2Box = document.getElementById('incari-step2');
-  const s1Tag = document.getElementById('incari-s1-tag');
-  const s2Tag = document.getElementById('incari-s2-tag');
-  const open1Btn = document.getElementById('incari-open-1');
-  const ack1Btn = document.getElementById('incari-ack-1');
-  const open2Btn = document.getElementById('incari-open-2');
-  const ack2Btn = document.getElementById('incari-ack-2');
-
-  if (!openBtn || !overlay || !slicesEl || !closeBtn) return;
-
-  const SLICE_COUNT = 20;
-  const URL_1 = 'https://pc.notgreg.space:24454/';
-  const URL_2 = 'https://pc.notgreg.space:8081/';
-  const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust?p=g&n=g';
-  const slices = [];
-
-  for (let i = 0; i < SLICE_COUNT; i++) {
-    const s = document.createElement('div');
-    s.className = 'incari-slice';
-    slicesEl.appendChild(s);
-    slices.push(s);
-  }
-
-  let isOpen = false;
-  let tab1 = null;
-  let tab2 = null;
-  let openTimer = null;
-  let closeTimer = null;
-
-  function resetStepsState() {
-    statusEl.textContent = 'incari · accept both warnings';
-    step1Box.classList.remove('done', 'locked');
-    step2Box.classList.add('locked');
-    step2Box.classList.remove('done');
-    s1Tag.textContent = 'pending';
-    s2Tag.textContent = 'locked';
-    open1Btn.disabled = false;
-    ack1Btn.disabled = true;
-    open2Btn.disabled = true;
-    ack2Btn.disabled = true;
-    tab1 = null;
-    tab2 = null;
-  }
-
-  function openSection() {
-    if (isOpen) return;
-    isOpen = true;
-    clearTimeout(closeTimer);
-    resetStepsState();
-
-    for (let i = 0; i < SLICE_COUNT; i++) {
-      slices[i].style.transitionDelay = `${(SLICE_COUNT - 1 - i) * 32}ms`;
-    }
-
-    overlay.classList.add('active');
-    overlay.setAttribute('aria-hidden', 'false');
-    void overlay.offsetWidth;
-    overlay.classList.add('open');
-
-    openTimer = setTimeout(() => {
-      if (!isOpen) return;
-      overlay.classList.add('ready');
-    }, SLICE_COUNT * 32 + 260);
-  }
-
-  function closeSection() {
-    if (!isOpen) return;
-    isOpen = false;
-    clearTimeout(openTimer);
-    overlay.classList.remove('ready');
-
-    for (let i = 0; i < SLICE_COUNT; i++) {
-      slices[i].style.transitionDelay = `${i * 22}ms`;
-    }
-    overlay.classList.remove('open');
-
-    closeTimer = setTimeout(() => {
-      if (isOpen) return;
-      overlay.classList.remove('active');
-      overlay.setAttribute('aria-hidden', 'true');
-    }, SLICE_COUNT * 22 + 540);
-  }
-
-  openBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openSection();
-  });
-
-  closeBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeSection();
-  });
-
-  open1Btn.addEventListener('click', () => {
-    tab1 = window.open(URL_1, '_blank');
-    s1Tag.textContent = 'opened — accept warning';
-    ack1Btn.disabled = false;
-  });
-
-  ack1Btn.addEventListener('click', () => {
-    try { if (tab1 && !tab1.closed) tab1.close(); } catch (err) {}
-    step1Box.classList.add('done');
-    s1Tag.textContent = 'accepted';
-    open1Btn.disabled = true;
-    ack1Btn.disabled = true;
-
-    step2Box.classList.remove('locked');
-    s2Tag.textContent = 'pending';
-    open2Btn.disabled = false;
-  });
-
-  open2Btn.addEventListener('click', () => {
-    tab2 = window.open(URL_2, '_blank');
-    s2Tag.textContent = 'opened — accept warning';
-    ack2Btn.disabled = false;
-  });
-
-  ack2Btn.addEventListener('click', () => {
-    try { if (tab2 && !tab2.closed) tab2.close(); } catch (err) {}
-    step2Box.classList.add('done');
-    s2Tag.textContent = 'accepted';
-    open2Btn.disabled = true;
-    ack2Btn.disabled = true;
-
-    statusEl.textContent = 'incari · launching minecraft...';
-    window.open(RUST_URL, '_blank');
-  });
-})();
 
 setInterval(updateHud, 500);
 

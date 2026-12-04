@@ -1,3 +1,47 @@
+export const GLSL_PRELUDE = `
+precision highp float;
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_seed;
+uniform vec3 u_mouse;
+uniform float u_pulse;
+uniform vec3 u_bg;
+uniform vec3 u_mid;
+uniform vec3 u_fg;
+
+mat2 rot(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float sdBox(vec3 p, vec3 b) {
+  vec3 q = abs(p) - b;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+`;
+
+export function prepareFragmentSource(fragmentSource) {
+  const src = String(fragmentSource || '');
+  return /\bprecision\s+(lowp|mediump|highp)\s+float\s*;/.test(src)
+    ? src
+    : `${GLSL_PRELUDE}\n${src}`;
+}
+
 export function createSceneRunner({ getCanvas, setCanvas, pointer, pulses, getPalette }) {
   let activeRaf = null;
   let activeResize = null;
@@ -109,7 +153,7 @@ export function createSceneRunner({ getCanvas, setCanvas, pointer, pulses, getPa
     }
 
     const vs = compile(gl.VERTEX_SHADER, vertSource);
-    const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    const fs = compile(gl.FRAGMENT_SHADER, prepareFragmentSource(fragmentSource));
     if (!vs || !fs) {
       failToFallback();
       return;

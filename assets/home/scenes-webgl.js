@@ -4,15 +4,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneBayerDitherShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_fg;
-
       float bayer8(vec2 p) {
         vec2 P = mod(floor(p), 8.0);
         float idx = 0.0;
@@ -60,15 +51,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneOpticalCausticsShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_fg;
-
       void main() {
         float minDim = min(u_res.x, u_res.y);
         vec2 p = (gl_FragCoord.xy * 2.0 - u_res.xy) / minDim;
@@ -96,7 +78,7 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
         gl_FragColor = vec4(col, 1.0);
       }
     `;
-    runWebGLShader(frag, sceneLiquidAuroraShader);
+    runWebGLShader(frag, fallbacks.sceneThreads);
   }
 
   // =========================================================
@@ -104,31 +86,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneLiquidAuroraShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-      }
-
       float fbm(vec2 p) {
         float v = 0.0;
         float a = 0.5;
@@ -185,15 +142,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneVortexSwirlShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_fg;
-
       void main() {
         float minDim = min(u_res.x, u_res.y);
         vec2 uv = (gl_FragCoord.xy * 2.0 - u_res.xy) / minDim;
@@ -228,31 +176,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneBlackHoleShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-      }
-
       float fbm(vec2 p) {
         float v = 0.0;
         float a = 0.5;
@@ -322,16 +245,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneJuliaFractalShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
       void main() {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
@@ -381,16 +294,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneVoronoiCrystalShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
       vec2 hash2(vec2 p) {
         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
         return fract(sin(p) * 43758.5453);
@@ -453,16 +356,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneHyperTunnelShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
       void main() {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
@@ -504,26 +397,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneRaymarchSDFShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      mat2 rot(float a) {
-        float c = cos(a), s = sin(a);
-        return mat2(c, -s, s, c);
-      }
-
-      float sdBox(vec3 p, vec3 b) {
-        vec3 q = abs(p) - b;
-        return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
-      }
-
       float map(vec3 p) {
         // Subtle twist along Z around the open center corridor
         p.xy *= rot(p.z * 0.045 + sin(u_time * 0.25) * 0.2);
@@ -623,31 +496,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneTuringReactionShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-      }
-
       void main() {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
@@ -682,21 +530,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneKaleidoscopeShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      mat2 rot(float a) {
-        float c = cos(a), s = sin(a);
-        return mat2(c, -s, s, c);
-      }
-
       void main() {
         vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
         vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
@@ -737,20 +570,6 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
   // =========================================================
   function sceneChladniPlatesShader() {
     const frag = `
-      precision highp float;
-      uniform vec2 u_res;
-      uniform float u_time;
-      uniform float u_seed;
-      uniform vec3 u_mouse;
-      uniform float u_pulse;
-      uniform vec3 u_bg;
-      uniform vec3 u_mid;
-      uniform vec3 u_fg;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
       float chladni(vec2 p, float n, float m) {
         const float PI = 3.14159265;
         return cos(n * PI * p.x) * cos(m * PI * p.y) - cos(m * PI * p.x) * cos(n * PI * p.y);
@@ -787,6 +606,138 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
     runWebGLShader(frag, fallbacks.sceneInterferenceRibbons);
   }
 
+  // =========================================================
+  // 34. ENDLESS BACKROOMS CORRIDORS (WEBGL) [backrooms]
+  // =========================================================
+  function sceneBackroomsWalkShader() {
+    const frag = `
+      float map(vec3 p) {
+        float floorDist = p.y + 1.25;
+        float ceilDist = 1.25 - p.y;
+        float roomPlanes = min(floorDist, ceilDist);
+
+        vec2 cellId = floor(p.xz / 4.0);
+        vec2 qxz = mod(p.xz, 4.0) - 2.0;
+        float h = hash(cellId + floor(u_seed));
+
+        float structure = 10.0;
+        if (h <= 0.78) {
+          float pillar = sdBox(vec3(qxz.x, p.y, qxz.y), vec3(1.18, 1.35, 1.18));
+
+          if (h > 0.45) {
+            float doorZ = sdBox(vec3(qxz.x, p.y + 0.18, qxz.y), vec3(0.58, 1.0, 1.35));
+            pillar = max(pillar, -doorZ);
+          } else if (h > 0.22) {
+            float doorX = sdBox(vec3(qxz.x, p.y + 0.18, qxz.y), vec3(1.35, 1.0, 0.58));
+            pillar = max(pillar, -doorX);
+          }
+          structure = pillar;
+        }
+
+        float tPath = p.z / 1.45;
+        tPath = (p.z - cos(tPath * 0.33 + u_seed) * 2.2) / 1.45;
+        vec2 pathPos = vec2(
+          sin(tPath * 0.27 + u_seed) * 3.8 + sin(tPath * 0.61) * 1.4,
+          tPath * 1.45 + cos(tPath * 0.33 + u_seed) * 2.2
+        );
+        structure = max(structure, 1.05 - length(p.xz - pathPos));
+
+        return min(roomPlanes, structure);
+      }
+
+      vec2 getPathXZ(float t) {
+        return vec2(
+          sin(t * 0.27 + u_seed) * 3.8 + sin(t * 0.61) * 1.4,
+          t * 1.45 + cos(t * 0.33 + u_seed) * 2.2
+        );
+      }
+
+      vec3 calcNormal(vec3 p) {
+        vec2 e = vec2(0.005, 0.0);
+        return normalize(vec3(
+          map(p + e.xyy) - map(p - e.xyy),
+          map(p + e.yxy) - map(p - e.yxy),
+          map(p + e.yyx) - map(p - e.yyx)
+        ));
+      }
+
+      void main() {
+        vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
+
+        vec2 posXZ = getPathXZ(u_time);
+        vec2 dir = normalize(getPathXZ(u_time + 0.12) - getPathXZ(u_time - 0.12));
+        float glance = sin(u_time * 0.43) * 0.26;
+        float baseYaw = atan(-dir.x, dir.y) + glance;
+
+        float bob = sin(u_time * 6.8) * 0.018;
+        float shakeX = sin(u_time * 11.7) * 0.0025 + sin(u_time * 23.3) * 0.0012;
+        float shakeY = cos(u_time * 14.1) * 0.0025 + cos(u_time * 27.9) * 0.0012;
+        float shakeYaw = sin(u_time * 9.3) * 0.004 + cos(u_time * 19.7) * 0.002;
+        float shakePitch = cos(u_time * 12.9) * 0.003 + sin(u_time * 22.1) * 0.0015;
+        float shakeRoll = sin(u_time * 6.2) * 0.0045 + sin(u_time * 16.4) * 0.002;
+
+        vec3 ro = vec3(posXZ.x + shakeX, -0.1 + bob + shakeY, posXZ.y);
+        vec3 rd = normalize(vec3(uv, 1.05));
+        rd.xy *= rot(shakeRoll);
+        rd.yz *= rot(shakePitch);
+        rd.xz *= rot(baseYaw + shakeYaw);
+
+        float t = 0.0;
+        float hit = 0.0;
+        for (int i = 0; i < 64; i++) {
+          vec3 p = ro + rd * t;
+          float d = map(p);
+          if (d < 0.004) {
+            hit = 1.0;
+            break;
+          }
+          if (t > 24.0) break;
+          t += d * 0.9;
+        }
+
+        float lum = 0.0;
+        if (hit > 0.5) {
+          vec3 p = ro + rd * t;
+          vec3 n = calcNormal(p);
+
+          float isCeil = smoothstep(0.8, 0.95, -n.y);
+          vec2 cGrid = abs(fract((p.xz + 1.0) * 0.5) - 0.5);
+          float lightPanel = isCeil * step(cGrid.x, 0.22) * step(cGrid.y, 0.22);
+          vec2 tileGrid = abs(fract(p.xz * 1.0) - 0.5);
+          float ceilTiles = isCeil * smoothstep(0.025, 0.0, min(tileGrid.x, tileGrid.y)) * 0.14;
+          float flicker = 0.92 + 0.08 * sin(u_time * 24.0 + hash(floor((p.xz + 1.0) * 0.5)) * 40.0);
+
+          float isWall = 1.0 - abs(n.y);
+          float wallCoord = p.x * abs(n.z) + p.z * abs(n.x);
+          float wpStripe = 0.5 + 0.5 * sin(wallCoord * 16.0);
+          float wpChevron = 0.5 + 0.5 * sin(p.y * 18.0 + abs(fract(wallCoord * 2.5) - 0.5) * 12.0);
+          float wallpaper = isWall * (wpStripe * 0.07 + wpChevron * 0.05);
+          float baseboard = isWall * smoothstep(-1.05, -1.22, p.y);
+          float crown = isWall * smoothstep(1.12, 1.24, p.y);
+
+          float isFloor = smoothstep(0.8, 0.95, n.y);
+          float carpet = isFloor * hash(floor(p.xz * 18.0)) * 0.08;
+
+          float ceilLight = 0.32 + 0.68 * (0.5 + 0.5 * sin(p.x * 1.57) * sin(p.z * 1.57));
+          float diff = max(0.14, dot(n, normalize(vec3(0.2, 0.9, 0.25))));
+          float fog = exp(-t * 0.13);
+
+          lum = (diff * 0.36 * ceilLight + lightPanel * 0.95 * flicker + ceilTiles + wallpaper + baseboard * 0.22 + crown * 0.18 + carpet) * fog;
+          lum = clamp(lum, 0.0, 1.0);
+        }
+
+        float grain = (hash(gl_FragCoord.xy + fract(u_time) * 100.0) - 0.5) * 0.045;
+        float vig = smoothstep(1.35, 0.35, length(uv));
+        lum = clamp((lum + grain) * (0.45 + 0.55 * vig), 0.0, 1.0);
+
+        vec3 col = mix(u_bg, u_mid, smoothstep(0.02, 0.45, lum));
+        col = mix(col, u_fg, smoothstep(0.42, 0.95, lum));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+    runWebGLShader(frag, fallbacks.sceneIsometricCubeWave);
+  }
+
   return {
     sceneBayerDitherShader,
     sceneOpticalCausticsShader,
@@ -799,6 +750,7 @@ export function createWebGLScenes({ runWebGLShader }, fallbacks) {
     sceneRaymarchSDFShader,
     sceneTuringReactionShader,
     sceneKaleidoscopeShader,
-    sceneChladniPlatesShader
+    sceneChladniPlatesShader,
+    sceneBackroomsWalkShader
   };
 }
