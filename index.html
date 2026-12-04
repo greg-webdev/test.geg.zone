@@ -524,6 +524,80 @@
       border: none;
       background-color: var(--bg);
     }
+    .incari-iframe.hidden-view,
+    .incari-steps.hidden-view {
+      display: none;
+    }
+    .incari-steps {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-color: var(--bg);
+    }
+    .incari-card {
+      width: 100%;
+      max-width: 460px;
+      border: 1px solid var(--panel-border);
+      background-color: var(--panel-bg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--fg);
+    }
+    .incari-card-title {
+      font-size: 13px;
+      color: var(--fg-strong);
+      font-weight: 500;
+    }
+    .incari-card-desc {
+      line-height: 1.55;
+      color: var(--fg-muted);
+      font-size: 11px;
+    }
+    .incari-step-box {
+      border: 1px solid var(--panel-row-border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: opacity 0.2s ease, border-color 0.2s ease;
+    }
+    .incari-step-box.locked {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    .incari-step-box.done {
+      border-color: var(--fg-muted);
+      opacity: 0.72;
+    }
+    .incari-step-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .incari-step-btn {
+      background: none;
+      border: 1px solid var(--panel-border);
+      color: var(--fg-soft);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 5px 10px;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .incari-step-btn:hover:not(:disabled) {
+      color: var(--fg-strong);
+      border-color: var(--fg-muted);
+    }
+    .incari-step-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
 
     /* Fullscreen White Flash Overlay */
     #light-flash {
@@ -614,11 +688,41 @@
       <div class="incari-bar">
         <span id="incari-status">incari · unlock</span>
         <div class="incari-bar-actions">
-          <button id="incari-launch-btn" type="button" class="text-btn">launch</button>
+          <button id="incari-next-btn" type="button" class="text-btn">continue</button>
           <button id="incari-close-btn" type="button" class="text-btn">close</button>
         </div>
       </div>
       <iframe id="incari-iframe" class="incari-iframe" src="about:blank" title="Unlock" allow="autoplay 'none'"></iframe>
+      <div id="incari-steps" class="incari-steps hidden-view">
+        <div class="incari-card">
+          <div class="incari-card-title">to play minecraft</div>
+          <div class="incari-card-desc">
+            open both endpoints one by one and accept the browser security warnings (advanced &rarr; proceed). once both are accepted, minecraft will launch automatically.
+          </div>
+
+          <div id="incari-step1" class="incari-step-box">
+            <div class="incari-step-row">
+              <span>1. pc.notgreg.space:24454</span>
+              <span id="incari-s1-tag" style="font-size:10px;color:var(--fg-muted);">pending</span>
+            </div>
+            <div class="incari-step-row">
+              <button id="incari-open-1" type="button" class="incari-step-btn">open :24454</button>
+              <button id="incari-ack-1" type="button" class="incari-step-btn" disabled>i accepted warning 1</button>
+            </div>
+          </div>
+
+          <div id="incari-step2" class="incari-step-box locked">
+            <div class="incari-step-row">
+              <span>2. pc.notgreg.space:8081</span>
+              <span id="incari-s2-tag" style="font-size:10px;color:var(--fg-muted);">locked</span>
+            </div>
+            <div class="incari-step-row">
+              <button id="incari-open-2" type="button" class="incari-step-btn" disabled>open :8081</button>
+              <button id="incari-ack-2" type="button" class="incari-step-btn" disabled>i accepted warning 2</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1411,14 +1515,27 @@
         const overlay = document.getElementById('incari-overlay');
         const slicesEl = document.getElementById('incari-slices');
         const iframe = document.getElementById('incari-iframe');
+        const stepsEl = document.getElementById('incari-steps');
         const statusEl = document.getElementById('incari-status');
-        const launchBtn = document.getElementById('incari-launch-btn');
+        const nextStepBtn = document.getElementById('incari-next-btn');
         const closeBtn = document.getElementById('incari-close-btn');
-        if (!openBtn || !overlay || !slicesEl || !iframe || !launchBtn || !closeBtn) return;
+
+        const step1Box = document.getElementById('incari-step1');
+        const step2Box = document.getElementById('incari-step2');
+        const s1Tag = document.getElementById('incari-s1-tag');
+        const s2Tag = document.getElementById('incari-s2-tag');
+        const open1Btn = document.getElementById('incari-open-1');
+        const ack1Btn = document.getElementById('incari-ack-1');
+        const open2Btn = document.getElementById('incari-open-2');
+        const ack2Btn = document.getElementById('incari-ack-2');
+
+        if (!openBtn || !overlay || !slicesEl || !iframe || !stepsEl || !nextStepBtn || !closeBtn) return;
 
         const SLICE_COUNT = 20;
         const UNLOCK_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/index.html';
-        const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust/';
+        const URL_1 = 'https://pc.notgreg.space:24454/';
+        const URL_2 = 'https://pc.notgreg.space:8081/';
+        const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust?p=g&n=g';
         const slices = [];
 
         for (let i = 0; i < SLICE_COUNT; i++) {
@@ -1430,26 +1547,35 @@
 
         let isOpen = false;
         let loadCount = 0;
-        let sequenceRunning = false;
+        let tab1 = null;
+        let tab2 = null;
         let openTimer = null;
         let closeTimer = null;
 
-        function runLaunchSequence() {
-          if (sequenceRunning) return;
-          sequenceRunning = true;
-          statusEl.textContent = 'incari · opening endpoints...';
+        function resetStepsState() {
+          iframe.classList.remove('hidden-view');
+          stepsEl.classList.add('hidden-view');
+          nextStepBtn.style.display = '';
+          statusEl.textContent = 'incari · unlock';
 
-          const tab1 = window.open('https://pc.notgreg.space:8081', '_blank');
-          const tab2 = window.open('https://pc.notgreg.space:25545', '_blank');
+          step1Box.classList.remove('done', 'locked');
+          step2Box.classList.add('locked');
+          step2Box.classList.remove('done');
+          s1Tag.textContent = 'pending';
+          s2Tag.textContent = 'locked';
+          open1Btn.disabled = false;
+          ack1Btn.disabled = true;
+          open2Btn.disabled = true;
+          ack2Btn.disabled = true;
+          tab1 = null;
+          tab2 = null;
+        }
 
-          setTimeout(() => {
-            try { if (tab1 && !tab1.closed) tab1.close(); } catch (e) {}
-            try { if (tab2 && !tab2.closed) tab2.close(); } catch (e) {}
-            statusEl.textContent = 'incari · launching rust...';
-            window.open(RUST_URL, '_blank');
-            sequenceRunning = false;
-            statusEl.textContent = 'incari · unlock';
-          }, 1200);
+        function showInstructions() {
+          iframe.classList.add('hidden-view');
+          stepsEl.classList.remove('hidden-view');
+          nextStepBtn.style.display = 'none';
+          statusEl.textContent = 'incari · accept both warnings';
         }
 
         function openSection() {
@@ -1457,8 +1583,7 @@
           isOpen = true;
           clearTimeout(closeTimer);
           loadCount = 0;
-          sequenceRunning = false;
-          statusEl.textContent = 'incari · unlock';
+          resetStepsState();
 
           for (let i = 0; i < SLICE_COUNT; i++) {
             slices[i].style.transitionDelay = `${(SLICE_COUNT - 1 - i) * 32}ms`;
@@ -1505,23 +1630,58 @@
           closeSection();
         });
 
-        launchBtn.addEventListener('click', (e) => {
+        nextStepBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          runLaunchSequence();
+          showInstructions();
+        });
+
+        open1Btn.addEventListener('click', () => {
+          tab1 = window.open(URL_1, '_blank');
+          s1Tag.textContent = 'opened — accept warning';
+          ack1Btn.disabled = false;
+        });
+
+        ack1Btn.addEventListener('click', () => {
+          try { if (tab1 && !tab1.closed) tab1.close(); } catch (err) {}
+          step1Box.classList.add('done');
+          s1Tag.textContent = 'accepted';
+          open1Btn.disabled = true;
+          ack1Btn.disabled = true;
+
+          step2Box.classList.remove('locked');
+          s2Tag.textContent = 'pending';
+          open2Btn.disabled = false;
+        });
+
+        open2Btn.addEventListener('click', () => {
+          tab2 = window.open(URL_2, '_blank');
+          s2Tag.textContent = 'opened — accept warning';
+          ack2Btn.disabled = false;
+        });
+
+        ack2Btn.addEventListener('click', () => {
+          try { if (tab2 && !tab2.closed) tab2.close(); } catch (err) {}
+          step2Box.classList.add('done');
+          s2Tag.textContent = 'accepted';
+          open2Btn.disabled = true;
+          ack2Btn.disabled = true;
+
+          statusEl.textContent = 'incari · launching minecraft...';
+          window.open(RUST_URL, '_blank');
         });
 
         iframe.addEventListener('load', () => {
           if (!isOpen || iframe.src === 'about:blank') return;
           loadCount++;
           if (loadCount >= 2) {
-            runLaunchSequence();
+            showInstructions();
           }
         });
 
         window.addEventListener('message', (e) => {
           if (!isOpen) return;
           if (e.origin === 'https://notgreg.space' && (e.data === 'unlocked' || (e.data && e.data.unlocked))) {
-            runLaunchSequence();
+            showInstructions();
           }
         });
       })();
