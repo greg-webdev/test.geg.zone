@@ -12,3 +12,6 @@
 - **Pipeline order**: generate sitemap and `aboutrepo` before running `scripts/site-build.js inject`; inject the Global Runtime before encrypting Protected Pages; run dist cleanup last (it removes `scripts/`).
 - **Protected Pages**: opt in with the `// protected-content` marker. Credentials come from `PROTECTED_CREDS` (never committed). Keep Protected Pages out of `sitemap.xml` and `sitemap.html`.
 - **Single-file tools**: standalone pages (`urler.html`, `color/`, `favicone/`, `404.html`) stay self-contained HTML with HTTPS-only `src=` assets and valid inline JS syntax.
+
+## Interaction
+- During grilling or interview sessions (`/grill-me`, `/grill-with-docs`, `grilling`, and skills that invoke it), ask frontier questions through the interactive question UI tool (e.g. `ask_question`) whenever one is available, putting the recommended option first; use the skill's markdown format only when no question UI tool exists.
