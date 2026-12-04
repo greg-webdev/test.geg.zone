@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Router</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#1e1e20;color:#d4d4d8;font:14px/1.5 monospace}a{color:#71717a;text-decoration:none}a:hover,button:hover,button.a{color:#fff}button{background:0;border:0;color:#8e8e93;font:13px monospace;cursor:pointer;padding:4px 8px;border-radius:3px}.c{max-width:740px;margin:0 auto;padding:40px 20px}.f{width:100%;height:100vh;border:0;display:block}header{display:flex;justify-content:space-between;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #38383d;color:#8e8e93;font-size:12px}.p,.o{background:#28282b;border:1px solid #38383d;border-radius:4px;padding:16px}.o{white-space:pre-wrap;word-break:break-word}.g{margin-bottom:14px}.g:last-child{margin:0}label{display:block;font-size:12px;color:#8e8e93;margin-bottom:4px}.m,.r{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center}textarea,input[type=text]{width:100%;background:#1e1e20;border:1px solid #38383d;border-radius:3px;color:#d4d4d8;font:13px monospace;padding:8px 10px;outline:0}textarea{min-height:110px;resize:vertical}textarea:focus,input[type=text]:focus{border-color:#8e8e93}.u{display:flex;align-items:center;gap:8px;background:#1e1e20;border:1px solid #38383d;border-radius:3px;padding:5px 8px}.u span{flex:1;font-size:12px;color:#8e8e93;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all}img{max-width:100%;max-height:80vh;border-radius:4px;display:block}#fi{display:none}
+</style>
+<div id=a class=c></div>
+<script>
+(async()=>{
+let M=['copy','redirect','render','iframe','image','text','download'],
+L=['copy','redirect','render html','iframe','show image','show text','download'],
+a=document.getElementById('a'),p=location.pathname,
+b64=u=>btoa(Array.from(u,b=>String.fromCharCode(b)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+d64=s=>{try{let c=s.trim().replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(c+'='.repeat((4-c.length%4)%4)),x=>x.charCodeAt(0))}catch{return null}},
+pack=async u=>{let r=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return r.length<u.length?'z'+b64(r):'r'+b64(u)},
+unpack=async s=>{if(!s)return null;let f=s[0],raw=d64(s.slice(1));if(!raw)return d64(s);return f=='z'?new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):raw},
+cp=async s=>{try{return await navigator.clipboard.writeText(s),1}catch{let t=document.body.appendChild(document.createElement('textarea'));t.value=s;t.select();let ok=document.execCommand('copy');t.remove();return ok}},
+url=s=>/^(https?:\/\/|data:|blob:|mailto:|tel:)/i.test(s=s.trim())?s:'https://'+s,
+dl=(blob,name)=>{let l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download=name||'file';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),1e3)},
+q=location.search.slice(1).replace(/&\?/g,'&').split('&'),mode,text='',fn='';
+
+for(let x of q){
+  if(!x)continue;
+  let i=x.indexOf('='),k=decodeURIComponent(i<0?x:x.slice(0,i)).toLowerCase().trim(),v=i<0?'':decodeURIComponent(x.slice(i+1).replace(/\+/g,' '));
+  if(i<0&&M.includes(k))mode=k;
+  else if(k=='mode')mode=v.toLowerCase().trim();
+  else if(['text','url','html','data'].includes(k))text=v;
+  else if(['name','file','fn'].includes(k))fn=v;
+}
+
+if(!mode){
+  let m='text',fb=null,enc=new TextEncoder();
+  a.innerHTML=`<header><span>ROUTER</span><span id=s>ready</span></header><div class=p><div class=g><label>Mode</label><div class=m id=ml></div></div><div class=g><div class=r style="margin:0 0 4px;justify-content:space-between"><label style="margin:0" id=lb>Payload</label><div><input type=file id=fi><button id=up>upload file</button><button id=clr style="display:none">clear file</button></div></div><textarea id=tx placeholder="Enter text, URL, or HTML..."></textarea></div><div class=g id=ng style="display:none"><label>Download filename</label><input type=text id=ni placeholder="file.bin"></div><div class=g><label>Link (<span id=sz>0</span> chars)</label><div class=u><span id=pv></span><button id=cb>copy</button><button id=sh>shorten</button><button id=eb>run</button></div></div></div>`;
+  let ml=document.getElementById('ml'),tx=document.getElementById('tx'),pv=document.getElementById('pv'),lb=document.getElementById('lb'),s=document.getElementById('s'),fi=document.getElementById('fi'),ni=document.getElementById('ni'),ng=document.getElementById('ng'),clr=document.getElementById('clr'),sz=document.getElementById('sz'),
+  upd=async()=>{
+    ng.style.display=m=='download'?'block':'none';
+    lb.textContent=fb?`File loaded (${fb.length} bytes)`:(m=='render'?'HTML (deflate+base64)':m=='download'?'File or text to download':'Payload');
+    let raw=fb||enc.encode(tx.value),
+    pay=(m=='render'||m=='download'||fb)?await pack(raw):encodeURIComponent(tx.value),
+    fnq=(m=='download'&&ni.value.trim())?`&fn=${encodeURIComponent(ni.value.trim())}`:'',
+    full=`${location.origin+p}?${m}&text=${pay}${fnq}`;
+    pv.textContent=full;sz.textContent=full.length;
+  };
+  tx.value=text;ni.value=fn;
+  M.forEach((id,i)=>{let b=ml.appendChild(document.createElement('button'));b.textContent=L[i];if(id==m)b.className='a';b.onclick=()=>{m=id;[...ml.children].forEach(x=>x.className='');b.className='a';upd()}});
+  tx.oninput=()=>{fb=null;clr.style.display='none';upd()};
+  ni.oninput=upd;
+  document.getElementById('up').onclick=()=>fi.click();
+  clr.onclick=()=>{fb=null;tx.value='';clr.style.display='none';upd()};
+  fi.onchange=async e=>{
+    let f=e.target.files[0];if(!f)return;
+    fb=new Uint8Array(await f.arrayBuffer());
+    ni.value=f.name;clr.style.display='inline-flex';
+    if(/\.html?$/i.test(f.name)&&m!='download'){m='render';[...ml.children].forEach((x,i)=>x.className=M[i]==m?'a':'')}
+    else if(!/\.(txt|html?|css|js|json|md|svg)$/i.test(f.name)){m='download';[...ml.children].forEach((x,i)=>x.className=M[i]==m?'a':'')}
+    tx.value=`[Binary/File: ${f.name} — ${fb.length} bytes]`;
+    upd();
+  };
+  document.getElementById('cb').onclick=async()=>{s.textContent=await cp(pv.textContent)?'copied':'failed';setTimeout(()=>s.textContent='ready',1500)};
+  document.getElementById('sh').onclick=()=>{
+    let u=pv.textContent;
+    if(!/^https?:\/\//i.test(u)){s.textContent='host online to shorten';return setTimeout(()=>s.textContent='ready',2e3)}
+    let cb='_'+Date.now();
+    window[cb]=async d=>{delete window[cb];if(d.shorturl){pv.textContent=d.shorturl;sz.textContent=d.shorturl.length;s.textContent=await cp(d.shorturl)?'short link copied':'shortened'}else s.textContent=d.errormessage||'error';setTimeout(()=>s.textContent='ready',2500)};
+    let sc=document.createElement('script');
+    sc.src=`https://is.gd/create.php?format=json&callback=${cb}&url=${encodeURIComponent(u)}`;
+    sc.onerror=()=>{s.textContent='shortener blocked';setTimeout(()=>s.textContent='ready',2e3)};
+    document.body.appendChild(sc);
+  };
+  document.getElementById('eb').onclick=()=>location.href=pv.textContent;
+  upd();
+}else if(mode=='redirect'&&text.trim())location.replace(url(text));
+else if(mode=='render'){
+  let bytes=await unpack(text),html=bytes?new TextDecoder().decode(bytes):text;
+  document.open();document.write(html);document.close();
+}else if(mode=='iframe')document.body.innerHTML=`<iframe class=f src="${url(text).replace(/"/g,'&quot;')}"></iframe>`;
+else if(mode=='image'){let u=url(text);a.innerHTML=`<header><span>IMAGE</span><a href="${p}">editor</a></header><img src="${u.replace(/"/g,'&quot;')}"><div class=r><a href="${u.replace(/"/g,'&quot;')}" target=_blank>source</a></div>`}
+else if(mode=='download'){
+  let isUrl=/^https?:\/\//i.test(text.trim()),bytes=isUrl?null:await unpack(text),name=fn||'download.bin';
+  a.innerHTML=`<header><span>DOWNLOAD</span><a href="${p}">editor</a></header><div class=o id=out></div><div class=r><button id=b>download again</button></div>`;
+  document.getElementById('out').textContent=`File: ${name}${bytes?` (${bytes.length} bytes)`:''}`;
+  let trig=()=>{if(isUrl){let l=document.createElement('a');l.href=text.trim();l.download=name;l.target='_blank';l.click()}else dl(new Blob([bytes||text]),name)};
+  document.getElementById('b').onclick=trig;
+  trig();
+}else{
+  let c=mode=='copy'?await cp(text):0;
+  a.innerHTML=`<header><span>${mode.toUpperCase()}</span><a href="${p}">editor</a></header><div class=o id=out></div><div class=r><button id=b>${mode=='copy'?(c?'copied':'click to copy'):'copy'}</button></div>`;
+  document.getElementById('out').textContent=text;
+  document.getElementById('b').onclick=async e=>{e.target.textContent=await cp(text)?'copied':'failed'};
+}
+})();
+</script>
