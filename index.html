@@ -445,6 +445,86 @@
       color: var(--fg-strong);
     }
 
+    /* Bottom-left HUD Trigger */
+    .hud-left {
+      position: fixed;
+      left: 18px;
+      bottom: 16px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      pointer-events: auto;
+      user-select: none;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* 20-Line Sliding Section Overlay */
+    .incari-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      visibility: hidden;
+    }
+    .incari-overlay.active {
+      pointer-events: auto;
+      visibility: visible;
+    }
+    .incari-slices {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .incari-slice {
+      flex: 1 1 0;
+      width: 100%;
+      background-color: var(--bg);
+      transform: translateY(100vh);
+      will-change: transform;
+      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .incari-overlay.open .incari-slice {
+      transform: translateY(0);
+    }
+    .incari-content {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transition: opacity 0.32s ease;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .incari-overlay.ready .incari-content {
+      opacity: 1;
+    }
+    .incari-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--panel-row-border);
+      background-color: var(--panel-bg);
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+    .incari-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .incari-iframe {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background-color: var(--bg);
+    }
+
     /* Fullscreen White Flash Overlay */
     #light-flash {
       position: fixed;
@@ -522,6 +602,24 @@
         loading...
       </button>
       </div>
+  </div>
+
+  <div class="hud-left">
+    <button id="incari-open-btn" type="button" class="countdown-trigger">incari</button>
+  </div>
+
+  <div id="incari-overlay" class="incari-overlay" aria-hidden="true">
+    <div id="incari-slices" class="incari-slices"></div>
+    <div id="incari-content" class="incari-content">
+      <div class="incari-bar">
+        <span id="incari-status">incari · unlock</span>
+        <div class="incari-bar-actions">
+          <button id="incari-launch-btn" type="button" class="text-btn">launch</button>
+          <button id="incari-close-btn" type="button" class="text-btn">close</button>
+        </div>
+      </div>
+      <iframe id="incari-iframe" class="incari-iframe" src="about:blank" title="Unlock" allow="autoplay 'none'"></iframe>
+    </div>
   </div>
 
   <script>
@@ -1306,6 +1404,127 @@
       nextBtn.addEventListener('click', () => {
         fadeToScene(() => pickNextIndex(currentIdx), 350);
       });
+
+      // Bottom-left 20-line sliding section & unlock sequence
+      (function initIncariSection() {
+        const openBtn = document.getElementById('incari-open-btn');
+        const overlay = document.getElementById('incari-overlay');
+        const slicesEl = document.getElementById('incari-slices');
+        const iframe = document.getElementById('incari-iframe');
+        const statusEl = document.getElementById('incari-status');
+        const launchBtn = document.getElementById('incari-launch-btn');
+        const closeBtn = document.getElementById('incari-close-btn');
+        if (!openBtn || !overlay || !slicesEl || !iframe || !launchBtn || !closeBtn) return;
+
+        const SLICE_COUNT = 20;
+        const UNLOCK_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/index.html';
+        const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust/';
+        const slices = [];
+
+        for (let i = 0; i < SLICE_COUNT; i++) {
+          const s = document.createElement('div');
+          s.className = 'incari-slice';
+          slicesEl.appendChild(s);
+          slices.push(s);
+        }
+
+        let isOpen = false;
+        let loadCount = 0;
+        let sequenceRunning = false;
+        let openTimer = null;
+        let closeTimer = null;
+
+        function runLaunchSequence() {
+          if (sequenceRunning) return;
+          sequenceRunning = true;
+          statusEl.textContent = 'incari · opening endpoints...';
+
+          const tab1 = window.open('https://pc.notgreg.space:8081', '_blank');
+          const tab2 = window.open('https://pc.notgreg.space:25545', '_blank');
+
+          setTimeout(() => {
+            try { if (tab1 && !tab1.closed) tab1.close(); } catch (e) {}
+            try { if (tab2 && !tab2.closed) tab2.close(); } catch (e) {}
+            statusEl.textContent = 'incari · launching rust...';
+            window.open(RUST_URL, '_blank');
+            sequenceRunning = false;
+            statusEl.textContent = 'incari · unlock';
+          }, 1200);
+        }
+
+        function openSection() {
+          if (isOpen) return;
+          isOpen = true;
+          clearTimeout(closeTimer);
+          loadCount = 0;
+          sequenceRunning = false;
+          statusEl.textContent = 'incari · unlock';
+
+          for (let i = 0; i < SLICE_COUNT; i++) {
+            slices[i].style.transitionDelay = `${(SLICE_COUNT - 1 - i) * 32}ms`;
+          }
+
+          overlay.classList.add('active');
+          overlay.setAttribute('aria-hidden', 'false');
+          void overlay.offsetWidth;
+          overlay.classList.add('open');
+
+          openTimer = setTimeout(() => {
+            if (!isOpen) return;
+            overlay.classList.add('ready');
+            iframe.src = UNLOCK_URL;
+          }, SLICE_COUNT * 32 + 260);
+        }
+
+        function closeSection() {
+          if (!isOpen) return;
+          isOpen = false;
+          clearTimeout(openTimer);
+          overlay.classList.remove('ready');
+
+          for (let i = 0; i < SLICE_COUNT; i++) {
+            slices[i].style.transitionDelay = `${i * 22}ms`;
+          }
+          overlay.classList.remove('open');
+
+          closeTimer = setTimeout(() => {
+            if (isOpen) return;
+            overlay.classList.remove('active');
+            overlay.setAttribute('aria-hidden', 'true');
+            iframe.src = 'about:blank';
+          }, SLICE_COUNT * 22 + 540);
+        }
+
+        openBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSection();
+        });
+
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeSection();
+        });
+
+        launchBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          runLaunchSequence();
+        });
+
+        iframe.addEventListener('load', () => {
+          if (!isOpen || iframe.src === 'about:blank') return;
+          loadCount++;
+          if (loadCount >= 2) {
+            runLaunchSequence();
+          }
+        });
+
+        window.addEventListener('message', (e) => {
+          if (!isOpen) return;
+          if (e.origin === 'https://notgreg.space' && (e.data === 'unlocked' || (e.data && e.data.unlocked))) {
+            runLaunchSequence();
+          }
+        });
+      })();
 
       setInterval(updateHud, 500);
 
