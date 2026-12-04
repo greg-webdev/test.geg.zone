@@ -58,9 +58,6 @@ jobs:
 
       - name: Patch Live Snapshot with Changed Files
         if: steps.diff.outputs.has_changes == 'true'
-        env:
-          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
-          EXCLUDE_DIRS: "mc2,mods"
         run: |
           # If gh-pages doesn't exist yet, fall back to Stage 2 full build
           if [ ! -d "live" ] || [ -z "$(ls -A live 2>/dev/null)" ]; then
@@ -73,29 +70,23 @@ jobs:
             [ -n "$file" ] && rm -rf "live/$file"
           done < deleted.txt
 
-          # Copy new/modified files into live snapshot & prepare encryption subset
+          # Copy new/modified files (including encrypted/ & headered files) into delta
           mkdir -p delta
           while IFS= read -r file; do
             if [ -n "$file" ] && [ -f "src/$file" ]; then
-              mkdir -p "live/$(dirname "$file")"
-              cp "src/$file" "live/$file"
               mkdir -p "delta/$(dirname "$file")"
               cp "src/$file" "delta/$file"
             fi
           done < changed.txt
 
-          # Copy scripts into delta to encrypt/inject only changed HTML files
+          # Inject globals into changed HTML files only
           cp -r src/scripts delta/scripts
-          [ -f src/key.son ] && cp src/key.son delta/key.son
-          [ -f src/robots.txt ] && cp src/robots.txt delta/robots.txt
-
           cd delta
-          node scripts/encrypt-site.js
           node scripts/inject-global.js
           rm -rf scripts
           cd ..
 
-          # Merge encrypted changed files into live snapshot
+          # Merge processed changed files into live snapshot
           cp -r delta/. live/
           rm -rf live/.git live/.github live/scripts live/mc2/incari/proxchat-server \
                  live/*.py live/*.ts live/*.tsx live/*.jsx live/*.sh live/*.bat \
@@ -118,7 +109,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   # =========================================================
-  # STAGE 2: Full Audits, Sitemap, AboutRepo & Full Encryption
+  # STAGE 2: Full Audits, Sitemap & AboutRepo
   # =========================================================
   build-sitemap:
     name: Build Sitemap & Index
@@ -332,9 +323,12 @@ jobs:
           path: aboutrepo/
           retention-days: 1
 
-  encrypt-site:
-    name: Encrypt Full Website & Vault
-    needs: build-sitemap
+  # =========================================================
+  # STAGE 2 MERGE: Assemble Full Build & Update Snapshot
+  # =========================================================
+  assemble-package:
+    name: Assemble Full Release
+    needs: [build-sitemap, asset-check, bundle-budget, security-audit, build-aboutrepo]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
@@ -346,51 +340,16 @@ jobs:
           name: sitemap-files
           path: .
 
-      - name: Run AES-256-GCM / SHA-512 Encryption
-        env:
-          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
-          EXCLUDE_DIRS: "mc2,mods"
-        run: node scripts/encrypt-site.js
-
-      - name: Pack Encrypted Files
-        run: |
-          find . -path "./mc2" -prune -o -path "./mods" -prune -o -name "*.html" -print0 | tar -czf encrypted-bundle.tar.gz --null -T - key.son robots.txt
-
-      - name: Save Encrypted Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: encrypted-bundle
-          path: encrypted-bundle.tar.gz
-          retention-days: 1
-
-  # =========================================================
-  # STAGE 2 MERGE: Assemble Full Build & Update Snapshot
-  # =========================================================
-  assemble-package:
-    name: Assemble Full Release
-    needs: [encrypt-site, asset-check, bundle-budget, security-audit, build-aboutrepo]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Retrieve Encrypted Bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: encrypted-bundle
-          path: .
-
       - name: Retrieve AboutRepo Artifact
         uses: actions/download-artifact@v4
         with:
           name: aboutrepo-files
           path: aboutrepo
 
-      - name: Unpack Encrypted Pages & Key
+      - name: Inject Globals & Clean Dev Files
         run: |
-          tar -xzf encrypted-bundle.tar.gz
-          rm encrypted-bundle.tar.gz
           node scripts/inject-global.js
+          # Keeps encrypted/ folder and headered files intact while stripping backend/dev source
           rm -rf .git .github scripts mc2/incari/proxchat-server *.py *.ts *.tsx *.jsx *.sh *.bat *.ps1 *.map *.pem *.key *.crt *.rules package*.json tsconfig.json
 
       - name: Sync Snapshot to gh-pages Branch (For Future Fast Deploys)
