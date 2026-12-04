@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
 const { auditSite } = require('../scripts/site-build');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -17,11 +18,17 @@ test('all HTML pages have valid inline JS syntax and no insecure http:// src ass
   );
 });
 
-test('404.html uses root-relative home link and no Tailwind Play CDN', () => {
+test('404.html delegates markup to Error Screen with no Tailwind Play CDN', () => {
   const html = fs.readFileSync(path.join(ROOT, '404.html'), 'utf8');
   assert.ok(!html.includes('notgreg.space'), '404.html should not hardcode stale notgreg.space domain');
   assert.ok(!html.includes('cdn.tailwindcss.com'), '404.html should not load Tailwind Play CDN');
-  assert.ok(html.includes('href="/"'), '404.html should link home to /');
+  assert.ok(html.includes('id="error-root"'), '404.html should mount via Error Screen root');
+  assert.ok(html.includes('/assets/shared/error-screen.js'), '404.html should load Error Screen script');
+
+  const { buildErrorScreenMarkup } = require('../assets/shared/error-screen');
+  const markup = buildErrorScreenMarkup({ code: '404', sub: 'Page not found', desc: 'A & B <test>' });
+  assert.ok(markup.includes('href="/"'), 'Error Screen should link home to /');
+  assert.ok(markup.includes('A &amp; B &lt;test&gt;'), 'Error Screen should escape description markup');
 });
 
 test('urler.html blocks control-char javascript: URLs and uses sandboxed iframe for render mode', () => {
@@ -74,26 +81,52 @@ test('homepage url-state module parses, serializes, formats time, and picks next
   assert.equal(pickNextIndex(3, 1, () => 0.4), 2);
 });
 
-test('extracted homepage and shared JS modules parse cleanly', () => {
+test('Scene Runner prepends shared GLSL prelude and WebGL shaders fall back to 2D scenes', async () => {
+  const { prepareFragmentSource, createSceneRunner } = await import('../assets/home/scene-runner.js');
+  const { createWebGLScenes } = await import('../assets/home/scenes-webgl.js');
+
+  const wrapped = prepareFragmentSource('void main() { gl_FragColor = vec4(1.0); }');
+  assert.ok(wrapped.includes('uniform vec2 u_res;'), 'prelude should supply shared uniforms');
+  assert.ok(wrapped.includes('float noise(vec2 p)'), 'prelude should supply shared noise helper');
+
+  const custom = 'precision mediump float;\nvoid main() {}';
+  assert.equal(prepareFragmentSource(custom), custom, 'shaders with precision header should pass through');
+
+  const fakeCanvas = { getContext: () => null };
+  const runner = createSceneRunner({
+    getCanvas: () => fakeCanvas,
+    setCanvas: () => {},
+    pointer: { x: 0, y: 0, active: false, down: false },
+    pulses: [],
+    getPalette: () => ({ bgVec: [0, 0, 0], midVec: [0, 0, 0], fgVec: [1, 1, 1] })
+  });
+
+  const called = [];
+  const fallbacks = new Proxy({}, {
+    get: (_, name) => () => called.push(String(name))
+  });
+  const webglScenes = createWebGLScenes(runner, fallbacks);
+  const sceneNames = Object.keys(webglScenes);
+  assert.equal(sceneNames.length, 13, 'expected 13 WebGL scenes including folded backrooms');
+  assert.ok(sceneNames.includes('sceneBackroomsWalkShader'), 'backrooms should live in scenes-webgl.js');
+
+  for (const name of sceneNames) {
+    webglScenes[name]();
+  }
+  assert.equal(called.length, sceneNames.length, 'every WebGL scene must fall back cleanly to a 2D scene');
+});
+
+test('extracted homepage and shared JS modules pass native node --check syntax validation', () => {
   const relFiles = [
     'assets/shared/error-screen.js',
+    'assets/shared/site-global.js',
     'assets/home/url-state.js',
     'assets/home/scene-runner.js',
     'assets/home/scenes-2d.js',
     'assets/home/scenes-webgl.js',
-    'assets/home/backrooms.js',
     'assets/home/app.js'
   ];
   for (const rel of relFiles) {
-    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    // Validate syntax via vm.Script (classic) or module-stripped check for ESM
-    if (/^\s*(import|export)\b/m.test(src)) {
-      const stripped = src
-        .replace(/^\s*import\s+[\s\S]*?;\s*$/gm, '')
-        .replace(/^\s*export\s+(default\s+)?/gm, '');
-      new vm.Script(stripped, { filename: rel });
-    } else {
-      new vm.Script(src, { filename: rel });
-    }
+    execFileSync(process.execPath, ['--check', path.join(ROOT, rel)], { stdio: 'pipe' });
   }
 });

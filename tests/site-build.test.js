@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
+  GLOBAL_RUNTIME_SRC,
   generateSitemap,
   generateAboutRepo,
   injectAndProtect,
@@ -49,17 +50,16 @@ test('generateSitemap defaults to https://geg.zone, excludes Protected Pages, an
 
 test('buildSite orders sitemap before runtime injection & protection and is idempotent on re-run', async () => {
   await withTempDir(async (tmp) => {
-    fs.mkdirSync(path.join(tmp, 'mc2'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'private'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'assets', 'shared'), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'index.html'), '<!DOCTYPE html><html><body><h1>home</h1></body></html>');
     fs.writeFileSync(path.join(tmp, 'google999.html'), 'verify');
-    fs.writeFileSync(path.join(tmp, 'mc2', 'game.html'), '<body>ignored</body>');
     fs.writeFileSync(
       path.join(tmp, 'private', 'vault.html'),
       '// protected-content\n<!DOCTYPE html><html><body><p>top secret</p></body></html>'
     );
 
-    const fakeRuntime = path.join(tmp, 'fake-runtime.js');
+    const fakeRuntime = path.join(tmp, 'assets', 'shared', 'site-global.js');
     fs.writeFileSync(fakeRuntime, 'window.__NG_GLOBAL_LOADED__ = true;');
 
     const first = buildSite({
@@ -69,18 +69,16 @@ test('buildSite orders sitemap before runtime injection & protection and is idem
       siteGlobalPath: fakeRuntime
     });
 
-    assert.deepEqual(first.sitemap.pages.map((p) => p.path), ['/', '/mc2/game']);
+    assert.deepEqual(first.sitemap.pages.map((p) => p.path), ['/']);
     assert.equal(first.inject.protectedCount, 1);
 
     const homeHtml = fs.readFileSync(path.join(tmp, 'index.html'), 'utf8');
     const sitemapHtml = fs.readFileSync(path.join(tmp, 'sitemap.html'), 'utf8');
-    const mc2Html = fs.readFileSync(path.join(tmp, 'mc2', 'game.html'), 'utf8');
     const googleHtml = fs.readFileSync(path.join(tmp, 'google999.html'), 'utf8');
     const vaultHtml = fs.readFileSync(path.join(tmp, 'private', 'vault.html'), 'utf8');
 
-    assert.ok(homeHtml.includes('__NG_GLOBAL_LOADED__'), 'home page should get Global Runtime');
-    assert.ok(sitemapHtml.includes('__NG_GLOBAL_LOADED__'), 'generated sitemap.html should get Global Runtime');
-    assert.ok(!mc2Html.includes('__NG_GLOBAL_LOADED__'), 'ignored dirs must be skipped');
+    assert.ok(homeHtml.includes(GLOBAL_RUNTIME_SRC), 'home page should reference Global Runtime');
+    assert.ok(sitemapHtml.includes(GLOBAL_RUNTIME_SRC), 'generated sitemap.html should reference Global Runtime');
     assert.equal(googleHtml, 'verify', 'google verification files must be untouched');
     assert.ok(isAlreadyProtected(vaultHtml), 'Protected Page should be wrapped with Access Gate');
     assert.ok(!vaultHtml.includes('top secret'), 'Protected Page plaintext must not leak');
@@ -88,7 +86,7 @@ test('buildSite orders sitemap before runtime injection & protection and is idem
     const decryptedVault = await decryptProtectedGate(vaultHtml, 'alice', 'pw1');
     assert.ok(decryptedVault.includes('top secret'), 'decrypted page should preserve body');
     assert.ok(
-      decryptedVault.includes('__NG_GLOBAL_LOADED__'),
+      decryptedVault.includes(GLOBAL_RUNTIME_SRC),
       'Global Runtime must be injected before encrypting Protected Pages'
     );
 
@@ -121,14 +119,14 @@ test('generateAboutRepo and cleanDist integrate into buildSite in pipeline order
   await withTempDir((tmp) => {
     fs.mkdirSync(path.join(tmp, 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'docs'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'assets', 'shared'), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'index.html'), '<!DOCTYPE html><html><body><h1>home</h1></body></html>');
     fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '# agents');
     fs.writeFileSync(path.join(tmp, 'helper.sh'), '#!/bin/sh');
-    fs.writeFileSync(path.join(tmp, 'scripts', 'site-global.js'), 'window.__NG_GLOBAL_LOADED__ = true;');
+    fs.writeFileSync(path.join(tmp, 'assets', 'shared', 'site-global.js'), 'window.__NG_GLOBAL_LOADED__ = true;');
 
     const res = buildSite({
       rootDir: tmp,
-      siteGlobalPath: path.join(tmp, 'scripts', 'site-global.js'),
       includeAboutRepo: true,
       gitStats: { totalCommits: 42, repoSizeGb: '0.0123', daysSinceLastCommit: 3 },
       clean: true
@@ -137,11 +135,12 @@ test('generateAboutRepo and cleanDist integrate into buildSite in pipeline order
     const aboutHtml = fs.readFileSync(res.aboutRepo.htmlPath, 'utf8');
     assert.ok(aboutHtml.includes('42'), 'aboutrepo should render commit count');
     assert.ok(aboutHtml.includes('0.0123'), 'aboutrepo should render repo size');
-    assert.ok(aboutHtml.includes('__NG_GLOBAL_LOADED__'), 'aboutrepo must get Global Runtime before cleanup');
+    assert.ok(aboutHtml.includes(GLOBAL_RUNTIME_SRC), 'aboutrepo must get Global Runtime before cleanup');
     assert.ok(!fs.existsSync(path.join(tmp, 'scripts')), 'cleanDist must remove scripts/');
     assert.ok(!fs.existsSync(path.join(tmp, 'docs')), 'cleanDist must remove docs/');
     assert.ok(!fs.existsSync(path.join(tmp, 'AGENTS.md')), 'cleanDist must remove AGENTS.md');
     assert.ok(!fs.existsSync(path.join(tmp, 'helper.sh')), 'cleanDist must remove *.sh files');
+    assert.ok(fs.existsSync(path.join(tmp, 'assets', 'shared', 'site-global.js')), 'cleanDist must preserve static Global Runtime');
     assert.ok(fs.existsSync(path.join(tmp, 'index.html')), 'cleanDist must preserve built HTML');
   });
 });

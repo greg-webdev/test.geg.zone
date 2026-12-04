@@ -7,7 +7,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
   <link rel="stylesheet" href="assets/home/style.css">
 </head>
 <body>
@@ -86,55 +85,8 @@
       <button id="countdown-btn" type="button" class="countdown-trigger" title="Click for background settings">
         loading...
       </button>
-      </div>
-  </div>
-
-  <div class="hud-left">
-    <button id="incari-open-btn" type="button" class="countdown-trigger">incari</button>
-  </div>
-
-  <div id="incari-overlay" class="incari-overlay" aria-hidden="true">
-    <div id="incari-slices" class="incari-slices"></div>
-    <div id="incari-content" class="incari-content">
-      <div class="incari-bar">
-        <span id="incari-status">incari · accept both warnings</span>
-        <div class="incari-bar-actions">
-          <button id="incari-close-btn" type="button" class="text-btn">close</button>
-        </div>
-      </div>
-      <div id="incari-steps" class="incari-steps">
-        <div class="incari-card">
-          <div class="incari-card-title">to play minecraft</div>
-          <div class="incari-card-desc">
-            open both endpoints one by one and accept the browser security warnings (advanced &rarr; proceed). once both are accepted, minecraft will launch automatically.
-          </div>
-
-          <div id="incari-step1" class="incari-step-box">
-            <div class="incari-step-row">
-              <span>1. pc.notgreg.space:24454</span>
-              <span id="incari-s1-tag" style="font-size:10px;color:var(--fg-muted);">pending</span>
-            </div>
-            <div class="incari-step-row">
-              <button id="incari-open-1" type="button" class="incari-step-btn">open :24454</button>
-              <button id="incari-ack-1" type="button" class="incari-step-btn" disabled>i accepted warning 1</button>
-            </div>
-          </div>
-
-          <div id="incari-step2" class="incari-step-box locked">
-            <div class="incari-step-row">
-              <span>2. pc.notgreg.space:8081</span>
-              <span id="incari-s2-tag" style="font-size:10px;color:var(--fg-muted);">locked</span>
-            </div>
-            <div class="incari-step-row">
-              <button id="incari-open-2" type="button" class="incari-step-btn" disabled>open :8081</button>
-              <button id="incari-ack-2" type="button" class="incari-step-btn" disabled>i accepted warning 2</button>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
-
 
   <script type="module" src="assets/home/app.js"></script>
 </body>

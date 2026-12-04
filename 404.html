@@ -13,19 +13,12 @@
   </style>
 </head>
 <body>
-  <div class="error-screen">
-    <canvas id="bg-canvas" class="error-bg"></canvas>
-    <div class="error-vignette"></div>
-    <main class="error-main">
-      <h1 class="error-code">404</h1>
-      <h2 class="error-sub">Page not found</h2>
-      <p class="error-desc">The page you are searching for does not exist or has been moved to another location.</p>
-      <nav aria-label="Error navigation" class="error-nav">
-        <a href="/">Return Home</a>
-        <button type="button" id="action-back">Go back</button>
-      </nav>
-    </main>
-  </div>
+  <div
+    id="error-root"
+    data-code="404"
+    data-sub="Page not found"
+    data-desc="The page you are searching for does not exist or has been moved to another location."
+  ></div>
   <script src="/assets/shared/error-screen.js" defer></script>
 </body>
 </html>

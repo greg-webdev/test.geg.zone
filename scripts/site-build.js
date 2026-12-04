@@ -10,7 +10,8 @@ const {
 } = require('./protect-content');
 
 const DEFAULT_SITE_URL = 'https://geg.zone';
-const GLOBAL_RUNTIME_MARKER = '__NG_GLOBAL_LOADED__';
+const GLOBAL_RUNTIME_SRC = '/assets/shared/site-global.js';
+const GLOBAL_RUNTIME_TAG = `\n<script src="${GLOBAL_RUNTIME_SRC}" defer></script>\n`;
 
 const DEFAULT_IGNORE_DIRS = new Set([
   '.git',
@@ -27,7 +28,6 @@ const DEFAULT_IGNORE_DIRS = new Set([
 
 const SITEMAP_IGNORE_DIRS = ['sitemap', 'encrypted'];
 const SITEMAP_EXCLUDE_NAMES = ['sitemap.html', '404.html'];
-const INJECT_IGNORE_DIRS = ['mc2', 'mods', 'incari'];
 
 const DEV_PATHS_TO_CLEAN = [
   '.git',
@@ -38,8 +38,6 @@ const DEV_PATHS_TO_CLEAN = [
   'docs',
   'AGENTS.md',
   'GLOSSARY.md',
-  'mise.toml',
-  'mc2/incari/proxchat-server',
   'skills-lock.json'
 ];
 
@@ -292,10 +290,7 @@ function generateSitemap({ rootDir, siteUrl = DEFAULT_SITE_URL }) {
       current = current._dirs[part];
     }
 
-    let fileName = parts[parts.length - 1].replace(/\.html$/, '');
-    if (urlPath === '/commands' || fileName === 'commands') {
-      fileName = 'commands (MCStacker)';
-    }
+    const fileName = parts[parts.length - 1].replace(/\.html$/, '');
 
     current._files.push({ name: fileName, url: urlPath });
   }
@@ -317,24 +312,26 @@ function generateSitemap({ rootDir, siteUrl = DEFAULT_SITE_URL }) {
 }
 
 /**
- * Inject Global Runtime into eligible HTML files and encrypt Protected Pages.
+ * Inject Global Runtime script tag into eligible HTML files and encrypt Protected Pages.
  * @param {{ rootDir: string, credentials?: string | Array<string | { user: string, pass: string }>, siteGlobalPath?: string }} options
  */
 function injectAndProtect({
   rootDir,
   credentials,
-  siteGlobalPath = path.join(__dirname, 'site-global.js')
+  siteGlobalPath = path.join(rootDir, 'assets', 'shared', 'site-global.js')
 }) {
-  if (!fs.existsSync(siteGlobalPath)) {
+  const resolvedGlobalPath = fs.existsSync(siteGlobalPath)
+    ? siteGlobalPath
+    : path.join(__dirname, '..', 'assets', 'shared', 'site-global.js');
+  if (!fs.existsSync(resolvedGlobalPath)) {
     throw new Error(`Missing Global Runtime source: ${siteGlobalPath}`);
   }
-  const siteGlobalTag = `\n<script>\n${fs.readFileSync(siteGlobalPath, 'utf8')}\n</script>\n`;
 
   let updated = 0;
   let protectedCount = 0;
   let skipped = 0;
 
-  for (const file of walkHtmlFiles(rootDir, { ignoreDirs: INJECT_IGNORE_DIRS })) {
+  for (const file of walkHtmlFiles(rootDir)) {
     if (isGoogleVerificationFile(file)) {
       skipped++;
       continue;
@@ -347,21 +344,22 @@ function injectAndProtect({
     }
 
     const needs401 = isProtectedContent(content, file, rootDir);
-    if (content.includes(GLOBAL_RUNTIME_MARKER) && !needs401) {
+    const hasGlobalRuntime = content.includes(GLOBAL_RUNTIME_SRC);
+    if (hasGlobalRuntime && !needs401) {
       skipped++;
       continue;
     }
 
     let next = content;
-    if (!next.includes(GLOBAL_RUNTIME_MARKER)) {
+    if (!hasGlobalRuntime) {
       const bodyIdx = next.lastIndexOf('</body>');
       const htmlIdx = next.lastIndexOf('</html>');
       if (bodyIdx !== -1) {
-        next = next.slice(0, bodyIdx) + siteGlobalTag + next.slice(bodyIdx);
+        next = next.slice(0, bodyIdx) + GLOBAL_RUNTIME_TAG + next.slice(bodyIdx);
       } else if (htmlIdx !== -1) {
-        next = next.slice(0, htmlIdx) + siteGlobalTag + next.slice(htmlIdx);
+        next = next.slice(0, htmlIdx) + GLOBAL_RUNTIME_TAG + next.slice(htmlIdx);
       } else {
-        next += siteGlobalTag;
+        next += GLOBAL_RUNTIME_TAG;
       }
     }
 
@@ -666,6 +664,7 @@ if (require.main === module) {
 
 module.exports = {
   DEFAULT_SITE_URL,
+  GLOBAL_RUNTIME_SRC,
   DEV_PATHS_TO_CLEAN,
   generateSitemap,
   generateAboutRepo,

@@ -11,7 +11,7 @@ const {
   fetchIpDetails,
   buildUpdatedVisitHistory,
   shouldTriggerReload
-} = require('../scripts/site-global');
+} = require('../assets/shared/site-global');
 
 test('getClientEnvironment detects common OS and browser combinations', () => {
   assert.deepEqual(

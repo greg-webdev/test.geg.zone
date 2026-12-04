@@ -104,3 +104,36 @@ test('access-gate session helpers enforce TTL, clear expired/corrupt data, and r
   clearSavedSession(sessionStore, localStore);
   assert.equal(readSavedSession(sessionStore, localStore, t0), null);
 });
+
+test('access-gate wipeGateElements clears DOM nodes and __ng_401* storage keys only', () => {
+  const { wipeGateElements } = require('../scripts/access-gate');
+
+  let payloadRemoved = false;
+  let gateRemoved = false;
+  const payloadNode = { textContent: 'secret', remove: () => { payloadRemoved = true; } };
+  const gateNode = { textContent: 'code', remove: () => { gateRemoved = true; } };
+
+  const makeStore = (entries) => {
+    const map = new Map(entries);
+    return {
+      get length() { return map.size; },
+      key: (i) => Array.from(map.keys())[i],
+      removeItem: (k) => map.delete(k),
+      has: (k) => map.has(k)
+    };
+  };
+
+  const sessionStore = makeStore([['__ng_401_tmp', '1'], ['keep_me', 'yes']]);
+  const localStore = makeStore([['__ng_401_old', '2'], ['other', 'ok']]);
+
+  wipeGateElements(payloadNode, gateNode, sessionStore, localStore);
+
+  assert.equal(payloadNode.textContent, '');
+  assert.equal(gateNode.textContent, '');
+  assert.equal(payloadRemoved, true);
+  assert.equal(gateRemoved, true);
+  assert.equal(sessionStore.has('__ng_401_tmp'), false);
+  assert.equal(sessionStore.has('keep_me'), true);
+  assert.equal(localStore.has('__ng_401_old'), false);
+  assert.equal(localStore.has('other'), true);
+});
