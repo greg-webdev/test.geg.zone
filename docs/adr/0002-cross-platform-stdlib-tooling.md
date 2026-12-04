@@ -9,4 +9,4 @@ Contributors work across macOS and Windows with different local toolsets, and ve
 ## Consequences
 
 - Local verification uses `node --test tests/*.test.js` directly.
-- GitHub Actions workflows run on Linux (`ubuntu-latest`) and are free to use whatever CI/shell tooling they need (such as `scripts/clean-dist.sh`).
+- GitHub Actions workflows run on Linux (`ubuntu-latest`) and are free to use whatever CI/shell tooling they need, though the build pipeline itself runs via `node scripts/site-build.js`.
