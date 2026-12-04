@@ -22,7 +22,7 @@
       --dz-bg: linear-gradient(90deg, rgba(32, 32, 36, 0) 0%, rgba(32, 32, 36, 0.88) 100%);
       --dz-fg: #8e8e93;
       --dz-armed-border: #ef4444;
-      --dz-armed-bg: linear-gradient(90deg, rgba(239, 68, 68, 0.06) 0%, rgba(239, 68, 68, 0.22) 100%);
+      --dz-armed-bg: linear-gradient(90deg, rgba(239, 68, 68, 0) 0%, rgba(239, 68, 68, 0.05) 35%, rgba(239, 68, 68, 0.22) 100%);
       --dz-armed-fg: #fca5a5;
       --armed-item-fg: #fca5a5;
       --nav-solo-fg: #e4e4e7;
@@ -44,7 +44,7 @@
       --dz-bg: linear-gradient(90deg, rgba(244, 244, 245, 0) 0%, rgba(244, 244, 245, 0.92) 100%);
       --dz-fg: #52525b;
       --dz-armed-border: #dc2626;
-      --dz-armed-bg: linear-gradient(90deg, rgba(220, 38, 38, 0.06) 0%, rgba(220, 38, 38, 0.18) 100%);
+      --dz-armed-bg: linear-gradient(90deg, rgba(220, 38, 38, 0) 0%, rgba(220, 38, 38, 0.04) 35%, rgba(220, 38, 38, 0.18) 100%);
       --dz-armed-fg: #b91c1c;
       --armed-item-fg: #dc2626;
       --nav-solo-fg: #27272a;
@@ -106,7 +106,6 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      border-left: 1px dashed var(--dz-border);
       background: var(--dz-bg);
       color: var(--dz-fg);
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -114,22 +113,42 @@
       letter-spacing: 0.04em;
       pointer-events: none;
       opacity: 0;
-      transform: translateX(24px);
-      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+      transform: translateX(32px);
+      will-change: opacity, transform;
+      transition:
+        opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        color 0.28s ease;
+    }
+    .delete-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--dz-armed-bg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .delete-zone.visible {
       opacity: 1;
       transform: translateX(0);
     }
     .delete-zone.armed {
-      border-left: 1px solid var(--dz-armed-border);
-      background: var(--dz-armed-bg);
       color: var(--dz-armed-fg);
     }
+    .delete-zone.armed::before {
+      opacity: 1;
+    }
     .delete-zone-label {
+      position: relative;
+      z-index: 1;
       writing-mode: vertical-rl;
-      transform: rotate(180deg);
+      transform: rotate(180deg) scale(1);
       text-transform: lowercase;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+    .delete-zone.armed .delete-zone-label {
+      transform: rotate(180deg) scale(1.06);
     }
 
     /* Center Hero Layout */
@@ -172,7 +191,7 @@
       transform-origin: center center;
       will-change: transform;
       pointer-events: auto;
-      transition: color 0.15s ease, opacity 0.2s ease;
+      transition: color 0.25s ease, opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .draggable-item.dragging {
       cursor: grabbing;
@@ -181,6 +200,10 @@
     .draggable-item.armed-delete {
       color: var(--armed-item-fg) !important;
       opacity: 0.72;
+    }
+    .draggable-item.hiding-item {
+      opacity: 0 !important;
+      pointer-events: none;
     }
     .draggable-item.hidden-item {
       display: none;
@@ -810,6 +833,8 @@
         });
 
         item.toggleBtn.addEventListener('click', () => {
+          clearTimeout(item.hideTimer);
+          item.el.classList.remove('hiding-item');
           item.visible = !item.visible;
           if (item.visible) resetBody(item, item.el);
           syncItemsUI();
@@ -834,8 +859,15 @@
 
         if (isArmedForDelete) {
           isArmedForDelete = false;
-          item.visible = false;
-          syncItemsUI();
+          item.targetX += 110;
+          item.settled = false;
+          item.el.classList.add('hiding-item');
+          clearTimeout(item.hideTimer);
+          item.hideTimer = setTimeout(() => {
+            item.el.classList.remove('hiding-item');
+            item.visible = false;
+            syncItemsUI();
+          }, 260);
         }
       }
 
@@ -844,6 +876,8 @@
 
       resetAllBtn.addEventListener('click', () => {
         for (const item of draggables) {
+          clearTimeout(item.hideTimer);
+          item.el.classList.remove('hiding-item');
           if (!item.visible) {
             item.visible = true;
             resetBody(item, item.el);
