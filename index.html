@@ -9,6 +9,50 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
   <style>
+    :root {
+      --bg: #202024;
+      --fg: #a1a1aa;
+      --fg-muted: #8e8e93;
+      --fg-soft: #e4e4e7;
+      --fg-strong: #ffffff;
+      --sel-bg: #3f3f46;
+      --sel-fg: #ffffff;
+      --vignette: radial-gradient(circle at center, rgba(32, 32, 36, 0.14) 0%, rgba(32, 32, 36, 0.62) 100%);
+      --dz-border: #3f3f46;
+      --dz-bg: linear-gradient(90deg, rgba(32, 32, 36, 0) 0%, rgba(32, 32, 36, 0.88) 100%);
+      --dz-fg: #8e8e93;
+      --dz-armed-border: #ef4444;
+      --dz-armed-bg: linear-gradient(90deg, rgba(239, 68, 68, 0.06) 0%, rgba(239, 68, 68, 0.22) 100%);
+      --dz-armed-fg: #fca5a5;
+      --armed-item-fg: #fca5a5;
+      --nav-solo-fg: #e4e4e7;
+      --panel-bg: rgba(32, 32, 36, 0.94);
+      --panel-border: #3f3f46;
+      --panel-row-border: #2e2e34;
+      --scene-hover: #e4e4e7;
+    }
+    html.light {
+      --bg: #f4f4f5;
+      --fg: #52525b;
+      --fg-muted: #71717a;
+      --fg-soft: #3f3f46;
+      --fg-strong: #09090b;
+      --sel-bg: #d4d4d8;
+      --sel-fg: #09090b;
+      --vignette: radial-gradient(circle at center, rgba(244, 244, 245, 0.08) 0%, rgba(244, 244, 245, 0.58) 100%);
+      --dz-border: #a1a1aa;
+      --dz-bg: linear-gradient(90deg, rgba(244, 244, 245, 0) 0%, rgba(244, 244, 245, 0.92) 100%);
+      --dz-fg: #52525b;
+      --dz-armed-border: #dc2626;
+      --dz-armed-bg: linear-gradient(90deg, rgba(220, 38, 38, 0.06) 0%, rgba(220, 38, 38, 0.18) 100%);
+      --dz-armed-fg: #b91c1c;
+      --armed-item-fg: #dc2626;
+      --nav-solo-fg: #27272a;
+      --panel-bg: rgba(244, 244, 245, 0.94);
+      --panel-border: #d4d4d8;
+      --panel-row-border: #e4e4e7;
+      --scene-hover: #09090b;
+    }
     * {
       box-sizing: border-box;
       margin: 0;
@@ -17,16 +61,16 @@
     html, body {
       width: 100%;
       height: 100%;
-      background-color: #202024;
-      color: #a1a1aa;
+      background-color: var(--bg);
+      color: var(--fg);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased;
       overflow: hidden;
       transition: background-color 0.3s ease, color 0.3s ease;
     }
     ::selection {
-      background-color: #3f3f46;
-      color: #ffffff;
+      background-color: var(--sel-bg);
+      color: var(--sel-fg);
     }
     canvas {
       position: fixed;
@@ -47,7 +91,7 @@
       inset: 0;
       pointer-events: none;
       z-index: 1;
-      background: radial-gradient(circle at center, rgba(32, 32, 36, 0.14) 0%, rgba(32, 32, 36, 0.62) 100%);
+      background: var(--vignette);
       transition: background 0.3s ease;
     }
 
@@ -62,9 +106,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      border-left: 1px dashed #3f3f46;
-      background: linear-gradient(90deg, rgba(32, 32, 36, 0) 0%, rgba(32, 32, 36, 0.88) 100%);
-      color: #8e8e93;
+      border-left: 1px dashed var(--dz-border);
+      background: var(--dz-bg);
+      color: var(--dz-fg);
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
       letter-spacing: 0.04em;
@@ -78,9 +122,9 @@
       transform: translateX(0);
     }
     .delete-zone.armed {
-      border-left: 1px solid #ef4444;
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.06) 0%, rgba(239, 68, 68, 0.22) 100%);
-      color: #fca5a5;
+      border-left: 1px solid var(--dz-armed-border);
+      background: var(--dz-armed-bg);
+      color: var(--dz-armed-fg);
     }
     .delete-zone-label {
       writing-mode: vertical-rl;
@@ -135,7 +179,7 @@
       z-index: 30;
     }
     .draggable-item.armed-delete {
-      color: #fca5a5 !important;
+      color: var(--armed-item-fg) !important;
       opacity: 0.72;
     }
     .draggable-item.hidden-item {
@@ -162,8 +206,11 @@
       font-size: 4.5rem;
       font-weight: 300;
       letter-spacing: -0.05em;
-      color: #ffffff;
+      color: var(--fg-strong);
       line-height: 1;
+    }
+    html.light h1#welcome-heading {
+      color: #18181b;
     }
     @media (min-width: 640px) {
       h1#welcome-heading {
@@ -180,9 +227,6 @@
       display: block;
       width: 100%;
       line-height: 0;
-    }
-    .stroke-text--hover {
-      cursor: pointer;
     }
     .stroke-text__svg {
       display: block;
@@ -206,11 +250,11 @@
     h2#domain-heading {
       font-size: 1rem;
       font-weight: 400;
-      color: #e4e4e7;
+      color: var(--fg-soft);
       letter-spacing: -0.025em;
     }
     h2#domain-heading:hover {
-      color: #ffffff;
+      color: var(--fg-strong);
     }
     @media (min-width: 640px) {
       h2#domain-heading {
@@ -219,13 +263,16 @@
     }
     .desc {
       font-size: 0.875rem;
-      color: #a1a1aa;
+      color: var(--fg);
       line-height: 1.625;
       max-width: 28rem;
       font-weight: 400;
     }
     .desc:hover {
-      color: #e4e4e7;
+      color: var(--fg-soft);
+    }
+    html.light .desc:hover {
+      color: #18181b;
     }
 
     /* Non-draggable Sitemap Navigation */
@@ -248,7 +295,7 @@
       display: inline-block;
       text-decoration: none;
       border-radius: 3px;
-      color: #8e8e93;
+      color: var(--fg-muted);
       opacity: 1;
       transform-origin: center center;
       will-change: transform;
@@ -256,7 +303,7 @@
       cursor: pointer;
     }
     nav a:hover {
-      color: #ffffff;
+      color: var(--fg-strong);
     }
     nav a.dimmed {
       opacity: 0.28;
@@ -266,10 +313,10 @@
     }
     nav a.solo-centered {
       opacity: 1;
-      color: #e4e4e7;
+      color: var(--nav-solo-fg);
     }
     nav a.solo-centered:hover {
-      color: #ffffff;
+      color: var(--fg-strong);
     }
 
     /* Bottom-right HUD & Settings */
@@ -287,8 +334,8 @@
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .settings-panel {
-      background-color: rgba(32, 32, 36, 0.94);
-      border: 1px solid #3f3f46;
+      background-color: var(--panel-bg);
+      border: 1px solid var(--panel-border);
       border-radius: 3px;
       padding: 12px 14px;
       width: 268px;
@@ -305,8 +352,8 @@
       align-items: center;
       justify-content: space-between;
       font-size: 11px;
-      color: #8e8e93;
-      border-bottom: 1px solid #2e2e34;
+      color: var(--fg-muted);
+      border-bottom: 1px solid var(--panel-row-border);
       padding-bottom: 8px;
     }
     .panel-row:last-child {
@@ -316,7 +363,7 @@
     .text-btn {
       background: none;
       border: none;
-      color: #8e8e93;
+      color: var(--fg-muted);
       font-family: inherit;
       font-size: 11px;
       cursor: pointer;
@@ -325,7 +372,7 @@
     }
     .text-btn:hover,
     .text-btn.active {
-      color: #ffffff;
+      color: var(--fg-strong);
     }
     .scene-grid {
       display: grid;
@@ -337,7 +384,7 @@
       text-align: left;
       background: none;
       border: none;
-      color: #8e8e93;
+      color: var(--fg-muted);
       font-family: inherit;
       font-size: 11px;
       cursor: pointer;
@@ -345,10 +392,10 @@
       transition: color 0.15s ease;
     }
     .scene-item:hover {
-      color: #e4e4e7;
+      color: var(--scene-hover);
     }
     .scene-item.active {
-      color: #ffffff;
+      color: var(--fg-strong);
     }
     .scene-item.active::before {
       content: "> ";
@@ -362,7 +409,7 @@
     .countdown-trigger {
       background: none;
       border: none;
-      color: #8e8e93;
+      color: var(--fg-muted);
       font-family: inherit;
       font-size: 11px;
       letter-spacing: 0.02em;
@@ -372,78 +419,7 @@
     }
     .countdown-trigger:hover,
     .countdown-trigger.open {
-      color: #ffffff;
-    }
-
-    /* Light Mode Overrides */
-    html.light, html.light body {
-      background-color: #f4f4f5;
-      color: #52525b;
-    }
-    html.light ::selection {
-      background-color: #d4d4d8;
-      color: #09090b;
-    }
-    html.light .vignette {
-      background: radial-gradient(circle at center, rgba(244, 244, 245, 0.08) 0%, rgba(244, 244, 245, 0.58) 100%);
-    }
-    html.light .delete-zone {
-      border-left: 1px dashed #a1a1aa;
-      background: linear-gradient(90deg, rgba(244, 244, 245, 0) 0%, rgba(244, 244, 245, 0.92) 100%);
-      color: #52525b;
-    }
-    html.light .delete-zone.armed {
-      border-left: 1px solid #dc2626;
-      background: linear-gradient(90deg, rgba(220, 38, 38, 0.06) 0%, rgba(220, 38, 38, 0.18) 100%);
-      color: #b91c1c;
-    }
-    html.light .draggable-item.armed-delete {
-      color: #dc2626 !important;
-    }
-    html.light h1#welcome-heading {
-      color: #18181b;
-    }
-    html.light h2#domain-heading {
-      color: #3f3f46;
-    }
-    html.light h2#domain-heading:hover {
-      color: #09090b;
-    }
-    html.light .desc {
-      color: #52525b;
-    }
-    html.light .desc:hover {
-      color: #18181b;
-    }
-    html.light nav a {
-      color: #71717a;
-    }
-    html.light nav a:hover {
-      color: #09090b;
-    }
-    html.light nav a.solo-centered {
-      color: #27272a;
-    }
-    html.light .settings-panel {
-      background-color: rgba(244, 244, 245, 0.94);
-      border-color: #d4d4d8;
-    }
-    html.light .panel-row {
-      color: #71717a;
-      border-bottom-color: #e4e4e7;
-    }
-    html.light .text-btn,
-    html.light .scene-item,
-    html.light .countdown-trigger {
-      color: #71717a;
-    }
-    html.light .text-btn:hover,
-    html.light .text-btn.active,
-    html.light .scene-item:hover,
-    html.light .scene-item.active,
-    html.light .countdown-trigger:hover,
-    html.light .countdown-trigger.open {
-      color: #09090b;
+      color: var(--fg-strong);
     }
 
     /* Fullscreen White Flash Overlay */
@@ -547,29 +523,29 @@
       let lightConfirmState = 0; // 0: default, 1: "are you sure?", 2: animating/active
       let isBackroomsActive = false;
 
+      const LIGHT_PALETTE = Object.freeze({
+        bgHex: '#f4f4f5',
+        bgFade: 'rgba(244, 244, 245, 0.055)',
+        bgVec: Object.freeze([0.957, 0.957, 0.961]),
+        midVec: Object.freeze([0.855, 0.855, 0.870]),
+        fgVec: Object.freeze([0.640, 0.645, 0.675]),
+        rgb: '24, 24, 27',
+        rgbSoft: '63, 63, 70',
+        alphaScale: 1.15
+      });
+      const DARK_PALETTE = Object.freeze({
+        bgHex: '#202024',
+        bgFade: 'rgba(32, 32, 36, 0.048)',
+        bgVec: Object.freeze([0.125, 0.125, 0.141]),
+        midVec: Object.freeze([0.235, 0.240, 0.258]),
+        fgVec: Object.freeze([0.440, 0.448, 0.480]),
+        rgb: '244, 244, 248',
+        rgbSoft: '228, 228, 236',
+        alphaScale: 1.48
+      });
+
       function getPalette() {
-        if (isLightMode && !isBackroomsActive) {
-          return {
-            bgHex: '#f4f4f5',
-            bgFade: 'rgba(244, 244, 245, 0.055)',
-            bgVec: [0.957, 0.957, 0.961],
-            midVec: [0.855, 0.855, 0.870],
-            fgVec: [0.640, 0.645, 0.675],
-            rgb: '24, 24, 27',
-            rgbSoft: '63, 63, 70',
-            alphaScale: 1.15
-          };
-        }
-        return {
-          bgHex: '#202024',
-          bgFade: 'rgba(32, 32, 36, 0.048)',
-          bgVec: [0.125, 0.125, 0.141],
-          midVec: [0.235, 0.240, 0.258],
-          fgVec: [0.440, 0.448, 0.480],
-          rgb: '244, 244, 248',
-          rgbSoft: '228, 228, 236',
-          alphaScale: 1.48
-        };
+        return (isLightMode && !isBackroomsActive) ? LIGHT_PALETTE : DARK_PALETTE;
       }
 
       lightModeBtn.addEventListener('click', (e) => {
@@ -621,8 +597,8 @@
       };
       const pulses = [];
 
-      function spawnPulse(x, y, strength = 1.0) {
-        pulses.push({ x, y, age: 0, maxAge: 110, strength });
+      function spawnPulse(x, y) {
+        pulses.push({ x, y, age: 0, maxAge: 110 });
         if (pulses.length > 8) pulses.shift();
       }
 
@@ -642,7 +618,7 @@
         pointer.active = true;
         pointer.down = true;
         if (!e.target.closest('.hud-wrapper') && !e.target.closest('.draggable-item') && !e.target.closest('nav')) {
-          spawnPulse(e.clientX, e.clientY, 1.0);
+          spawnPulse(e.clientX, e.clientY);
         }
       }, { passive: true });
 
@@ -655,61 +631,80 @@
         pointer.down = false;
       });
 
+      function createSpringBody(extra = {}) {
+        return {
+          ...extra,
+          currentX: 0,
+          currentY: 0,
+          targetX: 0,
+          targetY: 0,
+          tiltX: 0,
+          tiltY: 0,
+          tiltZ: 0,
+          settled: true
+        };
+      }
+
+      function resetBody(body, el) {
+        body.currentX = 0;
+        body.currentY = 0;
+        body.targetX = 0;
+        body.targetY = 0;
+        body.tiltX = 0;
+        body.tiltY = 0;
+        body.tiltZ = 0;
+        body.settled = true;
+        el.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+
+      function stepSpring(body, el, followFactor) {
+        const dx = body.targetX - body.currentX;
+        const dy = body.targetY - body.currentY;
+        const moving =
+          Math.abs(dx) > 0.02 ||
+          Math.abs(dy) > 0.02 ||
+          Math.abs(body.tiltZ) > 0.02 ||
+          Math.abs(body.tiltX) > 0.02 ||
+          Math.abs(body.tiltY) > 0.02;
+
+        if (!moving) {
+          if (!body.settled) {
+            body.currentX = body.targetX;
+            body.currentY = body.targetY;
+            body.tiltZ = 0;
+            body.tiltX = 0;
+            body.tiltY = 0;
+            body.settled = true;
+            el.style.transform = `translate3d(${body.currentX}px, ${body.currentY}px, 0px)`;
+          }
+          return;
+        }
+
+        body.settled = false;
+        body.currentX += dx * followFactor;
+        body.currentY += dy * followFactor;
+
+        const desiredTiltZ = clamp(dx * 0.085, -14, 14);
+        const desiredTiltX = clamp(-dy * 0.09, -16, 16);
+        const desiredTiltY = clamp(dx * 0.09, -16, 16);
+
+        body.tiltZ += (desiredTiltZ - body.tiltZ) * 0.16;
+        body.tiltX += (desiredTiltX - body.tiltX) * 0.16;
+        body.tiltY += (desiredTiltY - body.tiltY) * 0.16;
+
+        el.style.transform =
+          `translate3d(${body.currentX.toFixed(2)}px, ${body.currentY.toFixed(2)}px, 0px) ` +
+          `perspective(650px) rotateX(${body.tiltX.toFixed(2)}deg) rotateY(${body.tiltY.toFixed(2)}deg) rotateZ(${body.tiltZ.toFixed(2)}deg)`;
+      }
+
       // Sitemap spring-damped center state when everything else is hidden
-      const sitemapState = {
-        currentX: 0,
-        currentY: 0,
-        targetX: 0,
-        targetY: 0,
-        tiltX: 0,
-        tiltY: 0,
-        tiltZ: 0
-      };
+      const sitemapState = createSpringBody();
 
       // Draggable items registry
       const draggables = [
-        {
-          id: 'welcome',
-          el: document.getElementById('welcome-heading'),
-          toggleBtn: document.getElementById('welcome-toggle'),
-          label: 'welcome',
-          visible: true,
-          currentX: 0,
-          currentY: 0,
-          targetX: 0,
-          targetY: 0,
-          tiltX: 0,
-          tiltY: 0,
-          tiltZ: 0
-        },
-        {
-          id: 'domain',
-          el: document.getElementById('domain-heading'),
-          toggleBtn: document.getElementById('domain-toggle'),
-          label: 'domain',
-          visible: true,
-          currentX: 0,
-          currentY: 0,
-          targetX: 0,
-          targetY: 0,
-          tiltX: 0,
-          tiltY: 0,
-          tiltZ: 0
-        },
-        {
-          id: 'desc',
-          el: document.getElementById('desc-heading'),
-          toggleBtn: document.getElementById('desc-toggle'),
-          label: 'desc',
-          visible: true,
-          currentX: 0,
-          currentY: 0,
-          targetX: 0,
-          targetY: 0,
-          tiltX: 0,
-          tiltY: 0,
-          tiltZ: 0
-        }
+        createSpringBody({ id: 'welcome', el: document.getElementById('welcome-heading'), toggleBtn: document.getElementById('welcome-toggle'), label: 'welcome', visible: true }),
+        createSpringBody({ id: 'domain', el: document.getElementById('domain-heading'), toggleBtn: document.getElementById('domain-toggle'), label: 'domain', visible: true }),
+        createSpringBody({ id: 'desc', el: document.getElementById('desc-heading'), toggleBtn: document.getElementById('desc-toggle'), label: 'desc', visible: true })
       ];
 
       let activeDragItem = null;
@@ -719,7 +714,6 @@
       let dragStartTargetX = 0;
       let dragStartTargetY = 0;
       let lastPointerX = 0;
-      let lastPointerY = 0;
 
       function clamp(val, min, max) {
         return Math.max(min, Math.min(max, val));
@@ -730,6 +724,7 @@
         if (!allGone) {
           sitemapState.targetX = 0;
           sitemapState.targetY = 0;
+          sitemapState.settled = false;
           return;
         }
 
@@ -739,6 +734,7 @@
 
         sitemapState.targetX = window.innerWidth * 0.5 - baseCenterX;
         sitemapState.targetY = window.innerHeight * 0.5 - baseCenterY;
+        sitemapState.settled = false;
       }
 
       function syncItemsUI() {
@@ -768,73 +764,9 @@
 
         for (const item of draggables) {
           if (!item.visible) continue;
-
-          const isBeingDragged = activeDragItem === item;
-          const dx = item.targetX - item.currentX;
-          const dy = item.targetY - item.currentY;
-
-          const followFactor = isBeingDragged ? 0.14 : 0.11;
-          item.currentX += dx * followFactor;
-          item.currentY += dy * followFactor;
-
-          const desiredTiltZ = clamp(dx * 0.085, -14, 14);
-          const desiredTiltX = clamp(-dy * 0.09, -16, 16);
-          const desiredTiltY = clamp(dx * 0.09, -16, 16);
-
-          item.tiltZ += (desiredTiltZ - item.tiltZ) * 0.16;
-          item.tiltX += (desiredTiltX - item.tiltX) * 0.16;
-          item.tiltY += (desiredTiltY - item.tiltY) * 0.16;
-
-          if (
-            Math.abs(dx) > 0.02 ||
-            Math.abs(dy) > 0.02 ||
-            Math.abs(item.tiltZ) > 0.02 ||
-            Math.abs(item.tiltX) > 0.02
-          ) {
-            item.el.style.transform =
-              `translate3d(${item.currentX.toFixed(2)}px, ${item.currentY.toFixed(2)}px, 0px) ` +
-              `perspective(650px) rotateX(${item.tiltX.toFixed(2)}deg) rotateY(${item.tiltY.toFixed(2)}deg) rotateZ(${item.tiltZ.toFixed(2)}deg)`;
-          } else {
-            item.currentX = item.targetX;
-            item.currentY = item.targetY;
-            item.tiltZ = 0;
-            item.tiltX = 0;
-            item.tiltY = 0;
-            item.el.style.transform = `translate3d(${item.currentX}px, ${item.currentY}px, 0px)`;
-          }
+          stepSpring(item, item.el, activeDragItem === item ? 0.14 : 0.11);
         }
-
-        const sdx = sitemapState.targetX - sitemapState.currentX;
-        const sdy = sitemapState.targetY - sitemapState.currentY;
-
-        sitemapState.currentX += sdx * 0.11;
-        sitemapState.currentY += sdy * 0.11;
-
-        const sDesiredTiltZ = clamp(sdx * 0.085, -14, 14);
-        const sDesiredTiltX = clamp(-sdy * 0.09, -16, 16);
-        const sDesiredTiltY = clamp(sdx * 0.09, -16, 16);
-
-        sitemapState.tiltZ += (sDesiredTiltZ - sitemapState.tiltZ) * 0.16;
-        sitemapState.tiltX += (sDesiredTiltX - sitemapState.tiltX) * 0.16;
-        sitemapState.tiltY += (sDesiredTiltY - sitemapState.tiltY) * 0.16;
-
-        if (
-          Math.abs(sdx) > 0.02 ||
-          Math.abs(sdy) > 0.02 ||
-          Math.abs(sitemapState.tiltZ) > 0.02 ||
-          Math.abs(sitemapState.tiltX) > 0.02
-        ) {
-          sitemapLink.style.transform =
-            `translate3d(${sitemapState.currentX.toFixed(2)}px, ${sitemapState.currentY.toFixed(2)}px, 0px) ` +
-            `perspective(650px) rotateX(${sitemapState.tiltX.toFixed(2)}deg) rotateY(${sitemapState.tiltY.toFixed(2)}deg) rotateZ(${sitemapState.tiltZ.toFixed(2)}deg)`;
-        } else {
-          sitemapState.currentX = sitemapState.targetX;
-          sitemapState.currentY = sitemapState.targetY;
-          sitemapState.tiltZ = 0;
-          sitemapState.tiltX = 0;
-          sitemapState.tiltY = 0;
-          sitemapLink.style.transform = `translate3d(${sitemapState.currentX}px, ${sitemapState.currentY}px, 0px)`;
-        }
+        stepSpring(sitemapState, sitemapLink, 0.11);
 
         if (activeDragItem) {
           const rect = activeDragItem.el.getBoundingClientRect();
@@ -866,13 +798,9 @@
           isArmedForDelete = false;
           item.el.classList.add('dragging');
 
-          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-          dragStartPointerX = clientX;
-          dragStartPointerY = clientY;
-          lastPointerX = clientX;
-          lastPointerY = clientY;
+          dragStartPointerX = e.clientX;
+          dragStartPointerY = e.clientY;
+          lastPointerX = e.clientX;
           dragStartTargetX = item.targetX;
           dragStartTargetY = item.targetY;
 
@@ -883,16 +811,7 @@
 
         item.toggleBtn.addEventListener('click', () => {
           item.visible = !item.visible;
-          if (item.visible) {
-            item.currentX = 0;
-            item.currentY = 0;
-            item.targetX = 0;
-            item.targetY = 0;
-            item.tiltX = 0;
-            item.tiltY = 0;
-            item.tiltZ = 0;
-            item.el.style.transform = 'translate3d(0px, 0px, 0px)';
-          }
+          if (item.visible) resetBody(item, item.el);
           syncItemsUI();
         });
       });
@@ -900,14 +819,10 @@
       window.addEventListener('pointermove', (e) => {
         if (!activeDragItem) return;
 
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-        lastPointerX = clientX;
-        lastPointerY = clientY;
-
-        activeDragItem.targetX = dragStartTargetX + (clientX - dragStartPointerX);
-        activeDragItem.targetY = dragStartTargetY + (clientY - dragStartPointerY);
+        lastPointerX = e.clientX;
+        activeDragItem.targetX = dragStartTargetX + (e.clientX - dragStartPointerX);
+        activeDragItem.targetY = dragStartTargetY + (e.clientY - dragStartPointerY);
+        activeDragItem.settled = false;
       }, { passive: true });
 
       function finishDrag() {
@@ -931,12 +846,12 @@
         for (const item of draggables) {
           if (!item.visible) {
             item.visible = true;
-            item.currentX = 0;
-            item.currentY = 0;
-            item.el.style.transform = 'translate3d(0px, 0px, 0px)';
+            resetBody(item, item.el);
+          } else {
+            item.targetX = 0;
+            item.targetY = 0;
+            item.settled = false;
           }
-          item.targetX = 0;
-          item.targetY = 0;
         }
         syncItemsUI();
       });
@@ -1097,8 +1012,9 @@
       // Background Engine & HUD
       let activeRaf = null;
       let activeResize = null;
+      let activeGL = null;
       let cycleTimer = null;
-      let tickInterval = null;
+      let fadeTimer = null;
 
       const durations = [
         { label: '30s',  ms: 30 * 1000 },
@@ -1155,7 +1071,7 @@
         let stay = false;
 
         for (const token of tokens) {
-          if (token === '=stay' || token === 'stay' || token === 'stay=1' || token === 'stay=true') {
+          if (token === '=stay' || token === '?=stay' || token === 'stay' || token === 'stay=1' || token === 'stay=true') {
             stay = true;
             continue;
           }
@@ -1179,7 +1095,7 @@
       function syncUrlState() {
         if (isBackroomsActive || currentIdx < 0) return;
         const name = sceneRegistry[currentIdx].name;
-        const newQuery = config.stay ? `?=${name}&?=stay` : `?=${name}`;
+        const newQuery = config.stay ? `?=${name}&stay=1` : `?=${name}`;
         try {
           window.history.replaceState(null, '', window.location.pathname + newQuery);
         } catch (e) {}
@@ -1213,8 +1129,19 @@
         });
       }
 
+      function fadeToScene(getIdx, delayMs) {
+        clearTimeout(fadeTimer);
+        canvas.classList.add('fading');
+        fadeTimer = setTimeout(() => {
+          fadeTimer = null;
+          startScene(getIdx(), true);
+        }, delayMs);
+      }
+
       function scheduleNextTransition() {
         clearTimeout(cycleTimer);
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
         if (config.stay) {
           updateHud();
           return;
@@ -1225,11 +1152,7 @@
         updateHud();
 
         cycleTimer = setTimeout(() => {
-          canvas.classList.add('fading');
-          setTimeout(() => {
-            const next = pickNextIndex(currentIdx);
-            startScene(next, true);
-          }, 800);
+          fadeToScene(() => pickNextIndex(currentIdx), 800);
         }, durMs);
       }
 
@@ -1250,6 +1173,13 @@
           window.removeEventListener('resize', activeResize);
           activeResize = null;
         }
+        if (activeGL) {
+          try {
+            const loseExt = activeGL.getExtension('WEBGL_lose_context');
+            if (loseExt) loseExt.loseContext();
+          } catch (e) {}
+          activeGL = null;
+        }
 
         const fresh = document.createElement('canvas');
         fresh.id = 'c';
@@ -1258,6 +1188,8 @@
       }
 
       function startScene(idx, updateUrl = false) {
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
         isBackroomsActive = false;
         lightModeBtn.disabled = false;
         lightModeBtn.style.opacity = '';
@@ -1277,6 +1209,8 @@
       }
 
       function startBackroomsEasterEgg() {
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
         isBackroomsActive = true;
         isLightMode = false;
         lightConfirmState = 0;
@@ -1300,10 +1234,7 @@
         btn.textContent = scene.name;
         btn.addEventListener('click', () => {
           if (idx === currentIdx) return;
-          canvas.classList.add('fading');
-          setTimeout(() => {
-            startScene(idx, true);
-          }, 350);
+          fadeToScene(() => idx, 350);
         });
         sceneGrid.appendChild(btn);
       });
@@ -1339,14 +1270,10 @@
       });
 
       nextBtn.addEventListener('click', () => {
-        canvas.classList.add('fading');
-        setTimeout(() => {
-          const next = pickNextIndex(currentIdx);
-          startScene(next, true);
-        }, 350);
+        fadeToScene(() => pickNextIndex(currentIdx), 350);
       });
 
-      tickInterval = setInterval(updateHud, 500);
+      setInterval(updateHud, 500);
 
       let initialIdx = -1;
       if (config.requestedName) {
@@ -1369,7 +1296,7 @@
       // =========================================================
       // HELPER: FULLSCREEN 2D CANVAS RESIZE
       // =========================================================
-      function bind2DCanvas() {
+      function bind2DCanvas(onResize) {
         const ctx = canvas.getContext('2d');
         const state = { width: 0, height: 0, dpr: 1 };
 
@@ -1380,6 +1307,7 @@
           canvas.width = Math.floor(state.width * state.dpr);
           canvas.height = Math.floor(state.height * state.dpr);
           ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+          if (onResize) onResize(state);
         }
 
         activeResize = resize;
@@ -1396,6 +1324,12 @@
         if (!gl) {
           fallbackFn();
           return;
+        }
+        activeGL = gl;
+
+        function failToFallback() {
+          resetCanvasElement();
+          fallbackFn();
         }
 
         function resizeGL() {
@@ -1428,7 +1362,7 @@
         const vs = compile(gl.VERTEX_SHADER, vertSource);
         const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
         if (!vs || !fs) {
-          fallbackFn();
+          failToFallback();
           return;
         }
 
@@ -1436,6 +1370,10 @@
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
         gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          failToFallback();
+          return;
+        }
         gl.useProgram(prog);
 
         const buf = gl.createBuffer();
@@ -1707,7 +1645,6 @@
 
         function drawCube(gx, gy, gz, cx, cy, size, alpha, pal) {
           const h = 0.42;
-          const p000 = isoProject(gx - h, gy - h, gz - h, cx, cy, size);
           const p100 = isoProject(gx + h, gy - h, gz - h, cx, cy, size);
           const p101 = isoProject(gx + h, gy - h, gz + h, cx, cy, size);
           const p001 = isoProject(gx - h, gy - h, gz + h, cx, cy, size);
@@ -2558,7 +2495,7 @@
             for (let j = i + 1; j < allNodes.length; j++) {
               const b = allNodes[j];
               const d = Math.hypot(a.x - b.x, a.y - b.y);
-              if (d < maxDist) {
+              if (d > 0.001 && d < maxDist) {
                 const alpha = Math.min(0.8, Math.pow(1 - d / maxDist, 1.45) * 0.28 * pal.alphaScale);
                 ctx.strokeStyle = `rgba(${pal.rgbSoft}, ${alpha.toFixed(4)})`;
                 ctx.lineWidth = 0.95;
@@ -2636,7 +2573,6 @@
             vec2 p = uv - center;
 
             float r = length(p);
-            float angle = atan(p.y, p.x);
 
             // Gravitational lensing warp
             float rs = 0.165 + 0.015 * sin(u_time * 0.7 + u_seed);
@@ -3171,8 +3107,7 @@
             x: Math.random() * state.width,
             y: Math.random() * state.height,
             vx: (Math.random() - 0.5) * 0.7,
-            vy: (Math.random() - 0.5) * 0.7,
-            phase: Math.random() * Math.PI * 2
+            vy: (Math.random() - 0.5) * 0.7
           });
         }
 
@@ -3208,7 +3143,6 @@
             const n = nodes[i];
             n.x += n.vx;
             n.y += n.vy;
-            n.phase += 0.04;
             if (n.x < 40 || n.x > state.width - 40) n.vx *= -1;
             if (n.y < 40 || n.y > state.height - 40) n.vy *= -1;
 
@@ -3472,6 +3406,7 @@
           return h;
         }
 
+        let field = new Float32Array(0);
         function frame() {
           t += 0.015;
           const pal = getPalette();
@@ -3481,7 +3416,7 @@
           const step = 18;
           const cols = Math.ceil(state.width / step) + 1;
           const rows = Math.ceil(state.height / step) + 1;
-          const field = new Float32Array(cols * rows);
+          if (field.length !== cols * rows) field = new Float32Array(cols * rows);
 
           for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
@@ -4243,7 +4178,6 @@
 
           void main() {
             vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
-            vec2 m = (u_mouse.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
 
             // Organic meandering walk through the rooms & corridors
             vec2 posXZ = getPathXZ(u_time);

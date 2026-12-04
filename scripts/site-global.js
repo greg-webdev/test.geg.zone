@@ -3,9 +3,10 @@
   if (window.__NG_GLOBAL_LOADED__ || window.name === '__ng_admin_preview__') return;
   window.__NG_GLOBAL_LOADED__ = true;
 
-  // Reset 24h protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+  // Reset protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
   window.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
+      try { sessionStorage.removeItem('__ng_auth_session__'); } catch (_) {}
       try { localStorage.removeItem('__ng_auth_session__'); } catch (_) {}
     }
   }, true);
@@ -19,11 +20,11 @@
     let os = 'Unknown OS';
     let browser = 'Unknown Browser';
 
-    if (ua.indexOf('Win') !== -1) os = 'Windows';
+    if (ua.indexOf('Android') !== -1) os = 'Android';
+    else if (/iPhone|iPad|iPod|like Mac/i.test(ua)) os = 'iOS';
+    else if (ua.indexOf('Win') !== -1) os = 'Windows';
     else if (ua.indexOf('Mac') !== -1) os = 'macOS';
     else if (ua.indexOf('Linux') !== -1) os = 'Linux';
-    else if (ua.indexOf('Android') !== -1) os = 'Android';
-    else if (ua.indexOf('like Mac') !== -1) os = 'iOS';
 
     if (ua.indexOf('Firefox') !== -1) browser = 'Mozilla Firefox';
     else if (ua.indexOf('SamsungBrowser') !== -1) browser = 'Samsung Internet';
@@ -40,70 +41,67 @@
     return String(ip || 'unknown').trim().replace(/[^a-zA-Z0-9_\-\.:]/g, '_');
   }
 
-  async function fetchIpDetails() {
-    try {
-      const res = await fetch('https://ipwho.is/');
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success !== false) {
-          return {
-            ip: json.ip,
-            type: json.type || (json.ip && json.ip.includes(':') ? 'IPv6' : 'IPv4'),
-            continent: json.continent || '-',
-            country: json.country || '-',
-            country_code: json.country_code || '',
-            region: json.region || '-',
-            city: json.city || '-',
-            latitude: json.latitude || 0,
-            longitude: json.longitude || 0,
-            postal: json.postal || 'N/A',
-            calling_code: json.calling_code ? `+${json.calling_code}` : 'N/A',
-            connection: {
-              asn: json.connection?.asn ? `AS${json.connection.asn}` : 'N/A',
-              isp: json.connection?.isp || json.connection?.org || 'N/A',
-              org: json.connection?.org || json.connection?.isp || 'N/A',
-              domain: json.connection?.domain || 'N/A'
-            },
-            timezone: {
-              id: json.timezone?.id || 'UTC',
-              offset: json.timezone?.utc || 'UTC'
-            }
-          };
-        }
+  function normalizeGeoDetails(raw) {
+    const ip = raw.ip;
+    return {
+      ip,
+      type: raw.type || (ip && ip.includes(':') ? 'IPv6' : 'IPv4'),
+      continent: raw.continent || '-',
+      country: raw.country || '-',
+      country_code: raw.country_code || '',
+      region: raw.region || '-',
+      city: raw.city || '-',
+      latitude: raw.latitude || 0,
+      longitude: raw.longitude || 0,
+      postal: raw.postal || 'N/A',
+      calling_code: raw.calling_code || 'N/A',
+      connection: {
+        asn: raw.asn || 'N/A',
+        isp: raw.isp || raw.org || 'N/A',
+        org: raw.org || raw.isp || 'N/A',
+        domain: raw.domain || 'N/A'
+      },
+      timezone: {
+        id: raw.timezoneId || 'UTC',
+        offset: raw.timezoneOffset || 'UTC'
       }
-    } catch (_) {}
+    };
+  }
 
-    try {
-      const res = await fetch('https://ipapi.co/json/');
-      if (res.ok) {
-        const json = await res.json();
-        if (json && !json.error) {
-          return {
-            ip: json.ip,
-            type: json.version || (json.ip && json.ip.includes(':') ? 'IPv6' : 'IPv4'),
-            continent: json.continent_code || '-',
-            country: json.country_name || '-',
-            country_code: json.country_code || '',
-            region: json.region || '-',
-            city: json.city || '-',
-            latitude: json.latitude || 0,
-            longitude: json.longitude || 0,
-            postal: json.postal || 'N/A',
-            calling_code: json.country_calling_code || 'N/A',
-            connection: {
-              asn: json.asn || 'N/A',
-              isp: json.org || 'N/A',
-              org: json.org || 'N/A',
-              domain: 'N/A'
-            },
-            timezone: {
-              id: json.timezone || 'UTC',
-              offset: json.utc_offset || 'UTC'
-            }
-          };
-        }
+  async function fetchIpDetails() {
+    const providers = [
+      {
+        url: 'https://ipwho.is/',
+        parse: (j) => j && j.success !== false && normalizeGeoDetails({
+          ip: j.ip, type: j.type, continent: j.continent, country: j.country,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.calling_code ? `+${j.calling_code}` : 'N/A',
+          asn: j.connection?.asn ? `AS${j.connection.asn}` : 'N/A',
+          isp: j.connection?.isp, org: j.connection?.org, domain: j.connection?.domain,
+          timezoneId: j.timezone?.id, timezoneOffset: j.timezone?.utc
+        })
+      },
+      {
+        url: 'https://ipapi.co/json/',
+        parse: (j) => j && !j.error && normalizeGeoDetails({
+          ip: j.ip, type: j.version, continent: j.continent_code, country: j.country_name,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.country_calling_code, asn: j.asn, isp: j.org, org: j.org,
+          timezoneId: j.timezone, timezoneOffset: j.utc_offset
+        })
       }
-    } catch (_) {}
+    ];
+
+    for (const provider of providers) {
+      try {
+        const res = await fetch(provider.url);
+        if (!res.ok) continue;
+        const parsed = provider.parse(await res.json());
+        if (parsed) return parsed;
+      } catch (_) {}
+    }
 
     return null;
   }

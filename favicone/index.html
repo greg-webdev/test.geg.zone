@@ -232,6 +232,7 @@
         const SIZE = 32;
         const FPS = 20;
         const INTERVAL_MS = 1000 / FPS;
+        const INITIAL_HTML_SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
 
         // Mode: 'signal' | 'camera' | 'file'
         let mode = 'signal';
@@ -325,10 +326,7 @@
           }
         }
 
-        /**
-         * Stops any active webcam stream or local video URL and returns to test signal.
-         */
-        function stopMedia(noticeText) {
+        function releaseMediaResources() {
           if (activeStream) {
             activeStream.getTracks().forEach(function (track) {
               track.stop();
@@ -339,6 +337,13 @@
             URL.revokeObjectURL(activeObjectUrl);
             activeObjectUrl = null;
           }
+        }
+
+        /**
+         * Stops any active webcam stream or local video URL and returns to test signal.
+         */
+        function stopMedia(noticeText) {
+          releaseMediaResources();
           videoEl.pause();
           videoEl.srcObject = null;
           videoEl.removeAttribute('src');
@@ -385,14 +390,7 @@
             return;
           }
 
-          if (activeStream) {
-            activeStream.getTracks().forEach(function (t) { t.stop(); });
-            activeStream = null;
-          }
-          if (activeObjectUrl) {
-            URL.revokeObjectURL(activeObjectUrl);
-            activeObjectUrl = null;
-          }
+          releaseMediaResources();
 
           statusLine.textContent = 'requesting camera...';
           const constraints = {
@@ -428,13 +426,7 @@
          */
         function loadVideoFile(file) {
           if (!file) return;
-          if (activeStream) {
-            activeStream.getTracks().forEach(function (t) { t.stop(); });
-            activeStream = null;
-          }
-          if (activeObjectUrl) {
-            URL.revokeObjectURL(activeObjectUrl);
-          }
+          releaseMediaResources();
 
           activeObjectUrl = URL.createObjectURL(file);
           videoEl.srcObject = null;
@@ -485,23 +477,34 @@
           fileInput.value = '';
         });
 
-        copyHtmlBtn.addEventListener('click', function () {
+        copyHtmlBtn.addEventListener('click', async function () {
+          let ok = false;
           try {
-            const htmlSource = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-            const textarea = document.createElement('textarea');
-            textarea.value = htmlSource;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            document.execCommand('copy');
-            document.body.removeChild(textarea);
-
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(INITIAL_HTML_SOURCE);
+              ok = true;
+            }
+          } catch (_) {}
+          if (!ok) {
+            try {
+              const textarea = document.createElement('textarea');
+              textarea.value = INITIAL_HTML_SOURCE;
+              textarea.style.position = 'fixed';
+              textarea.style.opacity = '0';
+              document.body.appendChild(textarea);
+              textarea.select();
+              ok = document.execCommand('copy');
+              document.body.removeChild(textarea);
+            } catch (_) {
+              ok = false;
+            }
+          }
+          if (ok) {
             copyHtmlBtn.textContent = 'copied';
             setTimeout(function () {
               copyHtmlBtn.textContent = 'copy html';
             }, 1500);
-          } catch (err) {
+          } else {
             statusLine.textContent = 'copy failed';
           }
         });
@@ -562,9 +565,14 @@
           }
         });
 
-        // Paint frame 0 synchronously right now and start 20 FPS render loop
+        // Paint frame 0 synchronously right now and run 20 FPS loop while tab is visible
         renderFrame();
-        setInterval(renderFrame, INTERVAL_MS);
+        setInterval(function () {
+          if (!document.hidden) renderFrame();
+        }, INTERVAL_MS);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) renderFrame();
+        });
 
         // Attempt camera start automatically; falls back cleanly to test signal if blocked
         startCamera();

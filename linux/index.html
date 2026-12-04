@@ -1050,6 +1050,81 @@
         }
       }
 
+      // Shared VFS helpers
+      function isSameOrDescendant(basePath, candidatePath) {
+        if (candidatePath.length < basePath.length) return false;
+        for (let i = 0; i < basePath.length; i++) {
+          if (candidatePath[i] !== basePath[i]) return false;
+        }
+        return true;
+      }
+
+      function resolveParentTarget(rawPath) {
+        const path = resolvePath(rawPath);
+        if (path.length === 0) {
+          return { path, parent: null, name: '', existing: getNodeAtPath(path), error: 'ROOT' };
+        }
+        const parent = getNodeAtPath(path.slice(0, -1));
+        const name = path[path.length - 1];
+        if (!parent || parent.type !== 'dir') {
+          return { path, parent: null, name, existing: null, error: 'NO_PARENT' };
+        }
+        return { path, parent, name, existing: parent.children[name] || null, error: null };
+      }
+
+      const COMMAND_HELP = [
+        ['help', 'Show this command reference'],
+        ['nano [file]', 'Open fullscreen terminal text editor'],
+        ['ls [path]', 'List directory contents'],
+        ['tree [path]', 'Display directory hierarchy'],
+        ['cd [path]', 'Change working directory'],
+        ['pwd', 'Print current working directory'],
+        ['cat <file>', 'Read file contents'],
+        ['mkdir <dir>', 'Create a new directory'],
+        ['touch <file>', 'Create an empty file'],
+        ['write <file> <text>', 'Overwrite file with text'],
+        ['append <file> <text>', 'Append a line of text to file'],
+        ['cp <src> <dst>', 'Copy a file or directory'],
+        ['mv <src> <dst>', 'Move or rename a file or directory'],
+        ['rm <path>', 'Remove a file or directory'],
+        ['sync', 'Flush filesystem buffers to disk'],
+        ['whoami', 'Print effective user'],
+        ['uname [-a]', 'Print system kernel details'],
+        ['sysinfo', 'Display system status and uptime'],
+        ['dmesg', 'View kernel & service boot log'],
+        ['clear', 'Clear terminal scrollback'],
+        ['logout', 'End current user session'],
+        ['reboot', 'Restart gegos'],
+        ['shutdown', 'Power off gegos']
+      ];
+      const SHELL_COMMANDS = [...COMMAND_HELP.map(([sig]) => sig.split(' ')[0]), 'poweroff', 'halt'];
+
+      async function writeOrAppendFile(mode, args, trimmed) {
+        if (args.length < 2) {
+          printLine(`Usage: ${mode} <file> <text>`, 'line-warn');
+          return;
+        }
+        const fileArg = args[0];
+        const text = trimmed.replace(new RegExp(`^${mode}\\s+\\S+\\s+`, 'i'), '');
+        const target = resolveParentTarget(fileArg);
+        if (target.error === 'ROOT') {
+          printLine(`${mode}: '/': Is a directory`, 'line-err');
+        } else if (target.error === 'NO_PARENT') {
+          printLine(`${mode}: '${fileArg}': No such directory`, 'line-err');
+        } else if (target.existing && target.existing.type === 'dir') {
+          printLine(`${mode}: '${fileArg}': Is a directory`, 'line-err');
+        } else {
+          let nextContent = text;
+          if (mode === 'append' && target.existing && target.existing.content) {
+            nextContent = `${target.existing.content}\n${text}`;
+          }
+          target.parent.children[target.name] = { type: 'file', content: nextContent };
+          await saveRootFilesystem();
+          const verb = mode === 'append' ? 'Appended' : 'Wrote';
+          printLine(`${verb} ${text.length} bytes to ${fileArg}`, 'line-ok');
+        }
+      }
+
       // Shell Command Execution
       async function executeCommand(rawInput) {
         const trimmed = rawInput.trim();
@@ -1075,55 +1150,33 @@
         switch (cmd) {
           case 'help': {
             printLine('Available commands:', 'line-bright');
-            printLine('  help                    Show this command reference');
-            printLine('  nano [file]             Open fullscreen terminal text editor');
-            printLine('  ls [path]               List directory contents');
-            printLine('  tree [path]             Display directory hierarchy');
-            printLine('  cd [path]               Change working directory');
-            printLine('  pwd                     Print current working directory');
-            printLine('  cat <file>              Read file contents');
-            printLine('  mkdir <dir>             Create a new directory');
-            printLine('  touch <file>            Create an empty file');
-            printLine('  write <file> <text>     Overwrite file with text');
-            printLine('  append <file> <text>    Append a line of text to file');
-            printLine('  cp <src> <dst>          Copy a file or directory');
-            printLine('  mv <src> <dst>          Move or rename a file or directory');
-            printLine('  rm <path>               Remove a file or directory');
-            printLine('  sync                    Flush filesystem buffers to disk');
-            printLine('  whoami                  Print effective user');
-            printLine('  uname [-a]              Print system kernel details');
-            printLine('  sysinfo                 Display system status and uptime');
-            printLine('  dmesg                   View kernel & service boot log');
-            printLine('  clear                   Clear terminal scrollback');
-            printLine('  logout                  End current user session');
-            printLine('  reboot                  Restart gegos');
-            printLine('  shutdown                Power off gegos');
+            COMMAND_HELP.forEach(([sig, desc]) => {
+              printLine(`  ${sig.padEnd(24)}${desc}`);
+            });
             break;
           }
 
           case 'nano': {
             const rawTarget = args[0] || '';
             if (rawTarget) {
-              const targetPath = resolvePath(rawTarget);
-              if (targetPath.length === 0) {
+              const target = resolveParentTarget(rawTarget);
+              if (target.error === 'ROOT') {
                 printLine(`nano: '/': Is a directory`, 'line-err');
                 break;
               }
-              const existingNode = getNodeAtPath(targetPath);
-              if (existingNode && existingNode.type === 'dir') {
-                printLine(`nano: '${rawTarget}': Is a directory`, 'line-err');
-                break;
-              }
-              const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-              if (!parentNode || parentNode.type !== 'dir') {
+              if (target.error === 'NO_PARENT') {
                 printLine(`nano: '${rawTarget}': No such directory`, 'line-err');
                 break;
               }
+              if (target.existing && target.existing.type === 'dir') {
+                printLine(`nano: '${rawTarget}': Is a directory`, 'line-err');
+                break;
+              }
               openNanoEditor(
-                targetPath,
+                target.path,
                 rawTarget,
-                existingNode ? String(existingNode.content || '') : '',
-                !existingNode
+                target.existing ? String(target.existing.content || '') : '',
+                !target.existing
               );
             } else {
               openNanoEditor(null, '', '', true);
@@ -1132,10 +1185,11 @@
           }
 
           case 'ls': {
-            const targetPath = resolvePath(args[0] || '.');
+            const rawArg = args[0] || '.';
+            const targetPath = resolvePath(rawArg);
             const node = getNodeAtPath(targetPath);
             if (!node) {
-              printLine(`ls: cannot access '${args[0]}': No such file or directory`, 'line-err');
+              printLine(`ls: cannot access '${rawArg}': No such file or directory`, 'line-err');
             } else if (node.type === 'file') {
               printLine(targetPath[targetPath.length - 1]);
             } else {
@@ -1153,10 +1207,11 @@
           }
 
           case 'tree': {
-            const targetPath = resolvePath(args[0] || '.');
+            const rawArg = args[0] || '.';
+            const targetPath = resolvePath(rawArg);
             const node = getNodeAtPath(targetPath);
             if (!node) {
-              printLine(`tree: '${args[0]}': No such file or directory`, 'line-err');
+              printLine(`tree: '${rawArg}': No such file or directory`, 'line-err');
             } else if (node.type === 'file') {
               printLine(targetPath[targetPath.length - 1]);
             } else {
@@ -1208,19 +1263,15 @@
               printLine('mkdir: missing operand', 'line-err');
               break;
             }
-            const targetPath = resolvePath(args[0]);
-            if (targetPath.length === 0) {
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') {
               printLine(`mkdir: cannot create directory '/': File exists`, 'line-err');
-              break;
-            }
-            const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-            const dirName = targetPath[targetPath.length - 1];
-            if (!parentNode || parentNode.type !== 'dir') {
+            } else if (target.error === 'NO_PARENT') {
               printLine(`mkdir: cannot create directory '${args[0]}': No such file or directory`, 'line-err');
-            } else if (parentNode.children[dirName]) {
+            } else if (target.existing) {
               printLine(`mkdir: cannot create directory '${args[0]}': File exists`, 'line-err');
             } else {
-              parentNode.children[dirName] = { type: 'dir', children: {} };
+              target.parent.children[target.name] = { type: 'dir', children: {} };
               await saveRootFilesystem();
             }
             break;
@@ -1231,70 +1282,20 @@
               printLine('touch: missing file operand', 'line-err');
               break;
             }
-            const targetPath = resolvePath(args[0]);
-            if (targetPath.length === 0) break;
-            const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-            const fileName = targetPath[targetPath.length - 1];
-            if (!parentNode || parentNode.type !== 'dir') {
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') break;
+            if (target.error === 'NO_PARENT') {
               printLine(`touch: cannot touch '${args[0]}': No such file or directory`, 'line-err');
-            } else if (!parentNode.children[fileName]) {
-              parentNode.children[fileName] = { type: 'file', content: '' };
+            } else if (!target.existing) {
+              target.parent.children[target.name] = { type: 'file', content: '' };
               await saveRootFilesystem();
             }
             break;
           }
 
-          case 'write': {
-            if (args.length < 2) {
-              printLine('Usage: write <file> <text>', 'line-warn');
-              break;
-            }
-            const fileArg = args[0];
-            const contentText = trimmed.replace(/^write\s+\S+\s+/, '');
-            const targetPath = resolvePath(fileArg);
-            if (targetPath.length === 0) {
-              printLine(`write: '/': Is a directory`, 'line-err');
-              break;
-            }
-            const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-            const fileName = targetPath[targetPath.length - 1];
-            if (!parentNode || parentNode.type !== 'dir') {
-              printLine(`write: '${fileArg}': No such directory`, 'line-err');
-            } else if (parentNode.children[fileName] && parentNode.children[fileName].type === 'dir') {
-              printLine(`write: '${fileArg}': Is a directory`, 'line-err');
-            } else {
-              parentNode.children[fileName] = { type: 'file', content: contentText };
-              await saveRootFilesystem();
-              printLine(`Wrote ${contentText.length} bytes to ${fileArg}`, 'line-ok');
-            }
-            break;
-          }
-
+          case 'write':
           case 'append': {
-            if (args.length < 2) {
-              printLine('Usage: append <file> <text>', 'line-warn');
-              break;
-            }
-            const fileArg = args[0];
-            const appendText = trimmed.replace(/^append\s+\S+\s+/, '');
-            const targetPath = resolvePath(fileArg);
-            if (targetPath.length === 0) {
-              printLine(`append: '/': Is a directory`, 'line-err');
-              break;
-            }
-            const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-            const fileName = targetPath[targetPath.length - 1];
-            if (!parentNode || parentNode.type !== 'dir') {
-              printLine(`append: '${fileArg}': No such directory`, 'line-err');
-            } else if (parentNode.children[fileName] && parentNode.children[fileName].type === 'dir') {
-              printLine(`append: '${fileArg}': Is a directory`, 'line-err');
-            } else {
-              const existing = parentNode.children[fileName] ? String(parentNode.children[fileName].content || '') : '';
-              const nextContent = existing ? `${existing}\n${appendText}` : appendText;
-              parentNode.children[fileName] = { type: 'file', content: nextContent };
-              await saveRootFilesystem();
-              printLine(`Appended ${appendText.length} bytes to ${fileArg}`, 'line-ok');
-            }
+            await writeOrAppendFile(cmd, args, trimmed);
             break;
           }
 
@@ -1310,24 +1311,28 @@
               printLine(`cp: cannot stat '${args[0]}': No such file or directory`, 'line-err');
               break;
             }
+            if (srcPath.length === 0) {
+              printLine(`cp: cannot copy root '/'`, 'line-err');
+              break;
+            }
             if (dstPath.length === 0) {
               printLine(`cp: cannot overwrite root '/'`, 'line-err');
               break;
             }
             const dstNode = getNodeAtPath(dstPath);
-            if (dstNode && dstNode.type === 'dir') {
-              const baseName = srcPath[srcPath.length - 1];
-              dstNode.children[baseName] = cloneNode(srcNode);
-              await saveRootFilesystem();
+            const finalDstPath = dstNode && dstNode.type === 'dir'
+              ? [...dstPath, srcPath[srcPath.length - 1]]
+              : dstPath;
+            if (srcNode.type === 'dir' && isSameOrDescendant(srcPath, finalDstPath)) {
+              printLine(`cp: cannot copy a directory, '${args[0]}', into itself`, 'line-err');
+              break;
+            }
+            const dstTarget = resolveParentTarget('/' + finalDstPath.join('/'));
+            if (dstTarget.error) {
+              printLine(`cp: cannot create '${args[1]}': No such directory`, 'line-err');
             } else {
-              const dstParent = getNodeAtPath(dstPath.slice(0, -1));
-              const dstName = dstPath[dstPath.length - 1];
-              if (!dstParent || dstParent.type !== 'dir') {
-                printLine(`cp: cannot create '${args[1]}': No such directory`, 'line-err');
-              } else {
-                dstParent.children[dstName] = cloneNode(srcNode);
-                await saveRootFilesystem();
-              }
+              dstTarget.parent.children[dstTarget.name] = cloneNode(srcNode);
+              await saveRootFilesystem();
             }
             break;
           }
@@ -1337,34 +1342,42 @@
               printLine('Usage: mv <source> <destination>', 'line-warn');
               break;
             }
-            const srcPath = resolvePath(args[0]);
-            const dstPath = resolvePath(args[1]);
-            if (srcPath.length === 0) {
+            const srcTarget = resolveParentTarget(args[0]);
+            if (srcTarget.error === 'ROOT') {
               printLine(`mv: cannot move root '/'`, 'line-err');
               break;
             }
-            const srcNode = getNodeAtPath(srcPath);
-            const srcParent = getNodeAtPath(srcPath.slice(0, -1));
-            const srcName = srcPath[srcPath.length - 1];
-            if (!srcNode || !srcParent) {
+            if (srcTarget.error || !srcTarget.existing) {
               printLine(`mv: cannot stat '${args[0]}': No such file or directory`, 'line-err');
               break;
             }
+            const dstPath = resolvePath(args[1]);
             const dstNode = getNodeAtPath(dstPath);
-            if (dstNode && dstNode.type === 'dir') {
-              dstNode.children[srcName] = cloneNode(srcNode);
-              delete srcParent.children[srcName];
-              await saveRootFilesystem();
+            const finalDstPath = dstNode && dstNode.type === 'dir'
+              ? [...dstPath, srcTarget.name]
+              : dstPath;
+
+            if (finalDstPath.length === 0) {
+              printLine(`mv: cannot overwrite root '/'`, 'line-err');
+              break;
+            }
+            if (srcTarget.path.join('/') === finalDstPath.join('/')) {
+              break;
+            }
+            if (srcTarget.existing.type === 'dir' && isSameOrDescendant(srcTarget.path, finalDstPath)) {
+              printLine(`mv: cannot move '${args[0]}' to a subdirectory of itself`, 'line-err');
+              break;
+            }
+            const dstTarget = resolveParentTarget('/' + finalDstPath.join('/'));
+            if (dstTarget.error) {
+              printLine(`mv: cannot move to '${args[1]}': No such directory`, 'line-err');
             } else {
-              const dstParent = getNodeAtPath(dstPath.slice(0, -1));
-              const dstName = dstPath[dstPath.length - 1];
-              if (!dstParent || dstParent.type !== 'dir') {
-                printLine(`mv: cannot move to '${args[1]}': No such directory`, 'line-err');
-              } else {
-                dstParent.children[dstName] = cloneNode(srcNode);
-                delete srcParent.children[srcName];
-                await saveRootFilesystem();
+              dstTarget.parent.children[dstTarget.name] = cloneNode(srcTarget.existing);
+              delete srcTarget.parent.children[srcTarget.name];
+              if (isSameOrDescendant(srcTarget.path, currentPath)) {
+                currentPath = [...finalDstPath, ...currentPath.slice(srcTarget.path.length)];
               }
+              await saveRootFilesystem();
             }
             break;
           }
@@ -1374,17 +1387,16 @@
               printLine('rm: missing operand', 'line-err');
               break;
             }
-            const targetPath = resolvePath(args[0]);
-            if (targetPath.length === 0) {
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') {
               printLine(`rm: cannot remove '/': Permission denied`, 'line-err');
-              break;
-            }
-            const parentNode = getNodeAtPath(targetPath.slice(0, -1));
-            const targetName = targetPath[targetPath.length - 1];
-            if (!parentNode || !parentNode.children[targetName]) {
+            } else if (target.error || !target.existing) {
               printLine(`rm: cannot remove '${args[0]}': No such file or directory`, 'line-err');
             } else {
-              delete parentNode.children[targetName];
+              delete target.parent.children[target.name];
+              if (isSameOrDescendant(target.path, currentPath)) {
+                currentPath = target.path.slice(0, -1);
+              }
               await saveRootFilesystem();
             }
             break;
@@ -1526,12 +1538,7 @@
 
         if (tokens.length === 1) {
           const partial = tokens[0].toLowerCase();
-          const commands = [
-            'help', 'nano', 'ls', 'tree', 'cd', 'pwd', 'cat', 'mkdir', 'touch',
-            'write', 'append', 'cp', 'mv', 'rm', 'sync', 'whoami',
-            'uname', 'sysinfo', 'dmesg', 'clear', 'logout', 'reboot', 'shutdown'
-          ];
-          const matches = commands.filter((c) => c.startsWith(partial));
+          const matches = SHELL_COMMANDS.filter((c) => c.startsWith(partial));
           if (matches.length === 1) {
             hiddenInputEl.value = matches[0] + ' ';
             syncInputDisplay();
@@ -1644,28 +1651,25 @@
           setNanoStatus('Cancelled');
           return false;
         }
-        const resolved = resolvePath(cleanStr);
-        if (resolved.length === 0) {
+        const target = resolveParentTarget(cleanStr);
+        if (target.error === 'ROOT') {
           setNanoStatus("Error writing '/': Is a directory");
           return false;
         }
-        const existingNode = getNodeAtPath(resolved);
-        if (existingNode && existingNode.type === 'dir') {
-          setNanoStatus(`Error writing '${cleanStr}': Is a directory`);
-          return false;
-        }
-        const parentNode = getNodeAtPath(resolved.slice(0, -1));
-        if (!parentNode || parentNode.type !== 'dir') {
+        if (target.error === 'NO_PARENT') {
           setNanoStatus(`Error writing '${cleanStr}': No such directory`);
           return false;
         }
+        if (target.existing && target.existing.type === 'dir') {
+          setNanoStatus(`Error writing '${cleanStr}': Is a directory`);
+          return false;
+        }
 
-        const fileName = resolved[resolved.length - 1];
         const content = nanoTextareaEl.value;
-        parentNode.children[fileName] = { type: 'file', content };
+        target.parent.children[target.name] = { type: 'file', content };
         await saveRootFilesystem();
 
-        nanoState.targetPath = resolved;
+        nanoState.targetPath = target.path;
         nanoState.displayName = cleanStr;
         nanoFilenameEl.textContent = `File: ${cleanStr}`;
         setNanoModified(false);
@@ -1794,32 +1798,22 @@
           return;
         }
 
+        const NANO_CTRL_KEYS = {
+          o: 'save',
+          x: 'exit',
+          k: 'cut',
+          u: 'uncut',
+          w: 'search',
+          c: 'pos',
+          y: 'top',
+          v: 'bottom'
+        };
+
         if (e.ctrlKey && !e.altKey && !e.metaKey) {
-          const key = e.key.toLowerCase();
-          if (key === 'o') {
+          const action = NANO_CTRL_KEYS[e.key.toLowerCase()];
+          if (action) {
             e.preventDefault();
-            handleNanoCommand('save');
-          } else if (key === 'x') {
-            e.preventDefault();
-            handleNanoCommand('exit');
-          } else if (key === 'k') {
-            e.preventDefault();
-            handleNanoCommand('cut');
-          } else if (key === 'u') {
-            e.preventDefault();
-            handleNanoCommand('uncut');
-          } else if (key === 'w') {
-            e.preventDefault();
-            handleNanoCommand('search');
-          } else if (key === 'c') {
-            e.preventDefault();
-            handleNanoCommand('pos');
-          } else if (key === 'y') {
-            e.preventDefault();
-            handleNanoCommand('top');
-          } else if (key === 'v') {
-            e.preventDefault();
-            handleNanoCommand('bottom');
+            handleNanoCommand(action);
           }
         }
       });

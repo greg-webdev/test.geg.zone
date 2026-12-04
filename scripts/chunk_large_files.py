@@ -1,35 +1,34 @@
-import os
-import re
+import json
 import math
-import shutil
+import os
 
 CHUNK_SIZE = 20 * 1024 * 1024  # 20 MiB (strictly under 25 MB)
 
 TARGET_FILES = [
     {
-        "path": r"mc2\mods\astra\index.html",
-        "source_path": r"mc2\mods\astra\full_astra.html",
+        "path": os.path.join("mc2", "mods", "astra", "index.html"),
+        "source_path": os.path.join("mc2", "mods", "astra", "full_astra.html"),
         "title": "Astra Client 1.2 (Coded by Greg)",
-        "chunk_dir": r"mc2\mods\astra\chunks",
+        "chunk_dir": os.path.join("mc2", "mods", "astra", "chunks"),
         "chunk_prefix": "astra"
     },
     {
-        "path": r"mc2\mods\hyperclient\index.html",
-        "source_path": r"mc2\mods\hyperclient\full_hyperclient.html",
+        "path": os.path.join("mc2", "mods", "hyperclient", "index.html"),
+        "source_path": os.path.join("mc2", "mods", "hyperclient", "full_hyperclient.html"),
         "title": "Geg's 1.20 HyperClient",
-        "chunk_dir": r"mc2\mods\hyperclient\chunks",
+        "chunk_dir": os.path.join("mc2", "mods", "hyperclient", "chunks"),
         "chunk_prefix": "hyperclient"
     },
     {
-        "path": r"mc2\my\1.8.html",
+        "path": os.path.join("mc2", "my", "1.8.html"),
         "title": "Eaglercraft 1.8.8 (EaglerForge Mod Loader)",
-        "chunk_dir": r"mc2\my\chunks",
+        "chunk_dir": os.path.join("mc2", "my", "chunks"),
         "chunk_prefix": "1.8"
     },
     {
-        "path": r"mc2\vanilla\1.8.html",
+        "path": os.path.join("mc2", "vanilla", "1.8.html"),
         "title": "Minecraft 1.8 (EaglercraftX)",
-        "chunk_dir": r"mc2\vanilla\chunks",
+        "chunk_dir": os.path.join("mc2", "vanilla", "chunks"),
         "chunk_prefix": "1.8"
     }
 ]
@@ -212,25 +211,43 @@ LOADER_TEMPLATE = """<!DOCTYPE html>
 </html>
 """
 
+def _chunk_index(filepath):
+    name = os.path.basename(filepath)
+    try:
+        return int(name.rsplit(".part", 1)[1].removesuffix(".bin"))
+    except (IndexError, ValueError):
+        return 0
+
+
 def process_file(target):
     full_path = os.path.abspath(target["path"])
-    if not os.path.exists(full_path):
-        print(f"Skipping {full_path}: file does not exist")
-        return
-        
-    file_size = os.path.getsize(full_path)
-    print(f"Processing {target['path']} (size: {file_size:,} bytes)...")
-    
-    # Determine source data
-    source_path = target.get("source_path")
+    source_path = os.path.abspath(target["source_path"]) if target.get("source_path") else None
     chunk_dir = os.path.abspath(target["chunk_dir"])
-    
-    if source_path and os.path.exists(source_path):
+    has_source = bool(source_path and os.path.exists(source_path))
+    has_target = os.path.exists(full_path)
+
+    if not has_source and not has_target:
+        print(f"Skipping {full_path}: neither target nor source file exists")
+        return
+
+    print(f"Processing {target['path']}...")
+
+    if has_source:
         with open(source_path, "rb") as f:
             data = f.read()
     else:
-        # If chunks already exist, read from chunks
-        chunk_files = sorted([os.path.join(chunk_dir, f) for f in os.listdir(chunk_dir) if f.startswith(target["chunk_prefix"]) and f.endswith(".bin")]) if os.path.exists(chunk_dir) else []
+        chunk_files = (
+            sorted(
+                [
+                    os.path.join(chunk_dir, f)
+                    for f in os.listdir(chunk_dir)
+                    if f.startswith(f"{target['chunk_prefix']}.part") and f.endswith(".bin")
+                ],
+                key=_chunk_index,
+            )
+            if os.path.exists(chunk_dir)
+            else []
+        )
         if chunk_files:
             data = bytearray()
             for cf in chunk_files:
@@ -245,27 +262,27 @@ def process_file(target):
     for f in os.listdir(chunk_dir):
         if f.startswith(target["chunk_prefix"]) and f.endswith(".bin"):
             os.remove(os.path.join(chunk_dir, f))
-            
+
     num_chunks = math.ceil(len(data) / CHUNK_SIZE)
     chunk_rel_paths = []
     html_dir = os.path.dirname(full_path)
-    
+    os.makedirs(html_dir, exist_ok=True)
+
     for i in range(num_chunks):
         start = i * CHUNK_SIZE
         end = min((i + 1) * CHUNK_SIZE, len(data))
         chunk_data = data[start:end]
-        
+
         chunk_name = f"{target['chunk_prefix']}.part{i}.bin"
         chunk_path = os.path.join(chunk_dir, chunk_name)
-        
+
         with open(chunk_path, "wb") as f_out:
             f_out.write(chunk_data)
-            
+
         rel_to_html = os.path.relpath(chunk_path, html_dir).replace("\\", "/")
         chunk_rel_paths.append(rel_to_html)
         print(f"  Wrote chunk {i+1}/{num_chunks}: {chunk_name} ({len(chunk_data):,} bytes)")
 
-    import json
     chunks_json = json.dumps(chunk_rel_paths)
     loader_html = LOADER_TEMPLATE.format(
         title=target["title"],

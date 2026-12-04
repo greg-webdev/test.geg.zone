@@ -9,6 +9,38 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
   <style>
+    :root {
+      --bar-bg: rgba(10, 10, 10, 0.9);
+      --bar-text: #e5e5e5;
+      --bar-border: #262626;
+      --bar-input-border: #262626;
+      --bar-btn-hover: rgba(255, 255, 255, 0.1);
+    }
+    html.light-theme {
+      --bar-bg: rgba(255, 255, 255, 0.95);
+      --bar-text: #262626;
+      --bar-border: #e5e5e5;
+      --bar-input-border: #d4d4d4;
+      --bar-btn-hover: rgba(0, 0, 0, 0.05);
+    }
+    #control-bar {
+      background-color: var(--bar-bg);
+      color: var(--bar-text);
+      border-top: 1px solid var(--bar-border);
+    }
+    #control-bar button:hover {
+      background-color: var(--bar-btn-hover);
+    }
+    #picker-divider {
+      border-left: 1px solid var(--bar-border);
+    }
+    #hex-input {
+      border-color: var(--bar-input-border);
+    }
+    .bar-divider {
+      background-color: var(--bar-border);
+    }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -91,49 +123,49 @@
   <!-- Minimal Flush Bottom Control Bar -->
   <div
     id="control-bar"
-    class="fixed bottom-0 left-0 right-0 w-full m-0 rounded-none z-40 transition-all duration-300 opacity-100 bg-neutral-950/90 text-neutral-200 border-t border-neutral-800"
+    class="fixed bottom-0 left-0 right-0 w-full m-0 rounded-none z-40 transition-all duration-300 opacity-100"
   >
     <div class="w-full px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <!-- Quick Color Presets + Custom Picker -->
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <button
           data-color="#ffffff"
-          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="White (#ffffff)"
         >
           white
         </button>
         <button
           data-color="#000000"
-          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Black (#000000)"
         >
           black
         </button>
         <button
           data-color="#ff0000"
-          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Red (#ff0000)"
         >
           red
         </button>
         <button
           data-color="#00ff00"
-          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Green (#00ff00)"
         >
           green
         </button>
         <button
           data-color="#0000ff"
-          class="preset-btn px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="preset-btn px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Blue (#0000ff)"
         >
           blue
         </button>
 
         <!-- Custom Color Swatch & Hex Input -->
-        <div class="flex items-center gap-1.5 pl-1 border-l border-neutral-800" id="picker-divider">
+        <div class="flex items-center gap-1.5 pl-1" id="picker-divider">
           <input
             id="color-picker"
             type="color"
@@ -148,7 +180,7 @@
             maxlength="7"
             spellcheck="false"
             aria-label="Hex color value"
-            class="w-[4.5rem] px-1.5 py-0.5 rounded bg-transparent border border-neutral-800 text-center font-mono text-[11px] focus:outline-none focus:border-neutral-500 transition-colors"
+            class="w-[4.5rem] px-1.5 py-0.5 rounded bg-transparent border text-center font-mono text-[11px] focus:outline-none focus:border-neutral-500 transition-colors"
           />
         </div>
       </div>
@@ -157,41 +189,41 @@
       <div class="flex items-center gap-1.5 sm:gap-2">
         <button
           id="image-btn"
-          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Upload, drop, or paste an image"
         >
           image
         </button>
         <button
           id="image-fit-btn"
-          class="hidden px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="hidden px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Toggle image fit / fill"
         >
           fit
         </button>
         <button
           id="image-clear-btn"
-          class="hidden px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="hidden px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Remove image"
         >
           clear
         </button>
 
-        <span class="h-3.5 w-px bg-neutral-800" id="action-divider-1"></span>
+        <span class="h-3.5 w-px bar-divider"></span>
 
         <button
           id="fullscreen-btn"
-          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="px-2.5 py-1 rounded-md transition-colors active:scale-95"
           title="Toggle Fullscreen (F or Double-Click)"
         >
           fullscreen
         </button>
 
-        <span class="h-3.5 w-px bg-neutral-800" id="action-divider-2"></span>
+        <span class="h-3.5 w-px bar-divider"></span>
 
         <button
           id="theme-btn"
-          class="px-2.5 py-1 rounded-md transition-colors hover:bg-white/10 active:scale-95"
+          class="px-2.5 py-1 rounded-md transition-colors active:scale-95"
         >
           light mode
         </button>
@@ -214,9 +246,6 @@
       const hexInput = document.getElementById('hex-input');
       const fullscreenBtn = document.getElementById('fullscreen-btn');
       const themeBtn = document.getElementById('theme-btn');
-      const pickerDivider = document.getElementById('picker-divider');
-      const actionDivider1 = document.getElementById('action-divider-1');
-      const actionDivider2 = document.getElementById('action-divider-2');
       const imageBtn = document.getElementById('image-btn');
       const imageFitBtn = document.getElementById('image-fit-btn');
       const imageClearBtn = document.getElementById('image-clear-btn');
@@ -255,7 +284,7 @@
       /**
        * Apply a hex color across the full-viewport surface and sync controls.
        */
-      function setScreenColor(hex) {
+      function setScreenColor(hex, syncHexInput = true) {
         const normalized = normalizeHex(hex);
         if (!normalized) return;
 
@@ -263,7 +292,7 @@
         body.style.backgroundColor = normalized;
         surface.style.backgroundColor = normalized;
         colorPicker.value = normalized;
-        hexInput.value = normalized;
+        if (syncHexInput) hexInput.value = normalized;
       }
 
       /**
@@ -405,61 +434,12 @@
       }
 
       /**
-       * Apply flat dark or light UI theme classes to the bottom control bar.
+       * Apply flat dark or light UI theme via CSS custom properties.
        */
       function applyThemeStyles(light) {
         isLightTheme = light;
-
-        const hoverAdd = light ? 'hover:bg-black/5' : 'hover:bg-white/10';
-        const hoverRemove = light ? 'hover:bg-white/10' : 'hover:bg-black/5';
-
-        const allButtons = [
-          ...presetBtns,
-          imageBtn,
-          imageFitBtn,
-          imageClearBtn,
-          fullscreenBtn,
-          themeBtn
-        ];
-
-        allButtons.forEach(btn => {
-          btn.classList.remove(hoverRemove);
-          btn.classList.add(hoverAdd);
-        });
-
-        if (light) {
-          controlBar.classList.remove('bg-neutral-950/90', 'text-neutral-200', 'border-neutral-800');
-          controlBar.classList.add('bg-white/95', 'text-neutral-800', 'border-neutral-200');
-
-          pickerDivider.classList.remove('border-neutral-800');
-          pickerDivider.classList.add('border-neutral-200');
-
-          hexInput.classList.remove('border-neutral-800');
-          hexInput.classList.add('border-neutral-300');
-
-          [actionDivider1, actionDivider2].forEach(div => {
-            div.classList.remove('bg-neutral-800');
-            div.classList.add('bg-neutral-200');
-          });
-
-          themeBtn.textContent = 'dark mode';
-        } else {
-          controlBar.classList.remove('bg-white/95', 'text-neutral-800', 'border-neutral-200');
-          controlBar.classList.add('bg-neutral-950/90', 'text-neutral-200', 'border-neutral-800');
-
-          pickerDivider.classList.remove('border-neutral-200');
-          pickerDivider.classList.add('border-neutral-800');
-
-          hexInput.classList.remove('border-neutral-300');
-          hexInput.classList.add('border-neutral-800');
-
-          [actionDivider1, actionDivider2].forEach(div => {
-            div.classList.remove('bg-neutral-200');
-            div.classList.add('bg-neutral-800');
-          });
-
-          themeBtn.textContent = 'light mode';
-        }
+        document.documentElement.classList.toggle('light-theme', light);
+        themeBtn.textContent = light ? 'dark mode' : 'light mode';
       }
 
       /**
@@ -580,13 +560,7 @@
       });
 
       hexInput.addEventListener('input', (e) => {
-        const valid = normalizeHex(e.target.value);
-        if (valid) {
-          currentColor = valid;
-          body.style.backgroundColor = valid;
-          surface.style.backgroundColor = valid;
-          colorPicker.value = valid;
-        }
+        setScreenColor(e.target.value, false);
       });
 
       hexInput.addEventListener('blur', () => {

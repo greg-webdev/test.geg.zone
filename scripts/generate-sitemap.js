@@ -1,32 +1,28 @@
 const fs = require('fs');
 const path = require('path');
+const { walkHtmlFiles } = require('./lib/html-files');
 
 const BASE_URL = process.env.SITE_URL || 'https://notgreg.space';
 const ROOT_DIR = path.resolve(__dirname, '..');
 const OUTPUT_DIR = path.join(ROOT_DIR, 'sitemap');
-const IGNORE_DIRS = new Set([
-  '.git',
-  '.github',
-  'node_modules',
-  'sitemap',
-  'dist',
-  'build',
-  'scripts',
-  '.site-dist',
-  '.vscode'
-]);
+const IGNORE_DIRS = ['sitemap', 'encrypted'];
+const EXCLUDE_NAMES = ['sitemap.html', '404.html'];
 
-function getHtmlFiles(dir, fileList = []) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!IGNORE_DIRS.has(entry.name)) getHtmlFiles(fullPath, fileList);
-    } else if (entry.isFile() && entry.name.endsWith('.html') && entry.name !== 'sitemap.html' && entry.name !== '404.html') {
-      fileList.push(fullPath);
-    }
-  }
-  return fileList;
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function buildSitemap() {
@@ -34,7 +30,10 @@ function buildSitemap() {
     fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   }
 
-  const files = getHtmlFiles(ROOT_DIR);
+  const files = walkHtmlFiles(ROOT_DIR, {
+    ignoreDirs: IGNORE_DIRS,
+    excludeNames: EXCLUDE_NAMES
+  });
   const pages = [];
   const rootTree = { _files: [], _dirs: {} };
 
@@ -69,7 +68,7 @@ function buildSitemap() {
 
   // XML Sitemap
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    pages.map(p => `  <url><loc>${p.loc}</loc></url>`).join('\n') +
+    pages.map(p => `  <url><loc>${escapeXml(p.loc)}</loc></url>`).join('\n') +
     `\n</urlset>`;
   fs.writeFileSync(path.join(OUTPUT_DIR, 'sitemap.xml'), xml, 'utf8');
 
@@ -77,10 +76,10 @@ function buildSitemap() {
   function renderTree(node) {
     let output = '';
     for (const dir of Object.keys(node._dirs).sort()) {
-      output += `        <details class="tree-dir" open>\n          <summary class="folder">${dir}/</summary>\n          <div class="nested">\n${renderTree(node._dirs[dir])}          </div>\n        </details>\n`;
+      output += `        <details class="tree-dir" open>\n          <summary class="folder">${escapeHtml(dir)}/</summary>\n          <div class="nested">\n${renderTree(node._dirs[dir])}          </div>\n        </details>\n`;
     }
     for (const file of node._files.sort((a, b) => a.name.localeCompare(b.name))) {
-      output += `        <div class="file"><a href="${file.url}">${file.name}</a></div>\n`;
+      output += `        <div class="file"><a href="${escapeHtml(file.url)}">${escapeHtml(file.name)}</a></div>\n`;
     }
     return output;
   }

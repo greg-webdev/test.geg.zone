@@ -1,188 +1,488 @@
 <!doctype html>
-<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Router</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}body{background:#18181b;color:#d4d4d8;font:14px/1.5 monospace}a{color:#71717a;text-decoration:none}a:hover,button:hover,button.a{color:#fff}button{background:0;border:0;color:#8e8e93;font:13px monospace;cursor:pointer;padding:4px 8px;border-radius:3px}.c{max-width:740px;margin:0 auto;padding:40px 20px}.f{width:100%;height:100vh;border:0;display:block}header{display:flex;justify-content:space-between;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #2e2e32;color:#8e8e93;font-size:12px}.p,.o{background:#202024;border:1px solid #2e2e32;border-radius:4px;padding:16px}.o{white-space:pre-wrap;word-break:break-word}.g{margin-bottom:14px}.g:last-child{margin:0}label{display:block;font-size:12px;color:#8e8e93;margin-bottom:4px}.m,.r{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center}textarea,input[type=text],input[type=password]{width:100%;background:#18181b;border:1px solid #2e2e32;border-radius:3px;color:#d4d4d8;font:13px monospace;padding:8px 10px;outline:0}textarea{min-height:110px;resize:vertical}textarea:focus,input:focus{border-color:#8e8e93}.u{display:flex;align-items:center;gap:8px;background:#18181b;border:1px solid #2e2e32;border-radius:3px;padding:5px 8px}.u span{flex:1;font-size:12px;color:#8e8e93;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all}img{max-width:100%;max-height:80vh;border-radius:4px;display:block}#fi{display:none}.row{display:flex;gap:8px}.row input{flex:1}.warn{color:#f87171;font-size:12px;margin-top:6px}
-</style>
-<div id=a class=c></div>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Router</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #18181b; color: #d4d4d8; font: 14px/1.5 monospace; }
+    a { color: #71717a; text-decoration: none; }
+    a:hover, button:hover, button.active { color: #fff; }
+    button { background: 0; border: 0; color: #8e8e93; font: 13px monospace; cursor: pointer; padding: 4px 8px; border-radius: 3px; }
+    .container { max-width: 740px; margin: 0 auto; padding: 40px 20px; }
+    .full-frame { width: 100%; height: 100vh; border: 0; display: block; }
+    header { display: flex; justify-content: space-between; padding-bottom: 12px; margin-bottom: 20px; border-bottom: 1px solid #2e2e32; color: #8e8e93; font-size: 12px; }
+    .panel, .output { background: #202024; border: 1px solid #2e2e32; border-radius: 4px; padding: 16px; }
+    .output { white-space: pre-wrap; word-break: break-word; }
+    .group { margin-bottom: 14px; }
+    .group:last-child { margin: 0; }
+    label { display: block; font-size: 12px; color: #8e8e93; margin-bottom: 4px; }
+    .modes, .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+    textarea, input[type=text], input[type=password] { width: 100%; background: #18181b; border: 1px solid #2e2e32; border-radius: 3px; color: #d4d4d8; font: 13px monospace; padding: 8px 10px; outline: 0; }
+    textarea { min-height: 110px; resize: vertical; }
+    textarea:focus, input:focus { border-color: #8e8e93; }
+    .url-box { display: flex; align-items: center; gap: 8px; background: #18181b; border: 1px solid #2e2e32; border-radius: 3px; padding: 5px 8px; }
+    .url-box span { flex: 1; font-size: 12px; color: #8e8e93; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+    img { max-width: 100%; max-height: 80vh; border-radius: 4px; display: block; }
+    #file-input { display: none; }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; }
+    .warn { color: #f87171; font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div id="app" class="container"></div>
 <script>
-(async()=>{
-let M=['copy','redirect','render','iframe','image','text','download'],
-L=['copy','redirect','render html','iframe','show image','show text','download'],
-a=document.getElementById('a'),p=location.pathname,base=location.origin+p,enc=new TextEncoder(),dec=new TextDecoder(),
-b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
-d64=s=>{try{let c=s.trim().replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(c+'='.repeat((4-c.length%4)%4)),x=>x.charCodeAt(0))}catch{return null}},
-deriveKey=async(pw,salt)=>{
-  let k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-512'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-},
-lockBytes=async(u,pw)=>{
-  let salt=crypto.getRandomValues(new Uint8Array(12)),iv=crypto.getRandomValues(new Uint8Array(12)),
-  ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await deriveKey(pw,salt),u)),
-  out=new Uint8Array(24+ct.length);out.set(salt,0);out.set(iv,12);out.set(ct,24);return out;
-},
-unlockBytes=async(u,pw)=>{
-  if(!u||u.length<25)return null;
-  try{return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(12,24)},await deriveKey(pw,u.slice(0,12)),u.slice(24)))}catch{return null}
-},
-shaSlug=async u=>b64(new Uint8Array(await crypto.subtle.digest('SHA-512',u))).slice(0,8),
-pack=async(u,pw)=>{
-  let r=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()),
-  useZ=r.length<u.length,body=useZ?r:u;
-  if(pw)body=await lockBytes(body,pw);
-  return(pw?(useZ?'Z':'R'):(useZ?'z':'r'))+b64(body);
-},
-unpack=async(s,pw)=>{
-  if(!s)return null;
-  let f=s[0],raw=d64(s.slice(1));if(!raw)return null;
-  if(f=='Z'||f=='R'){if(!pw)return'NEED_PW';raw=await unlockBytes(raw,pw);if(!raw)return'BAD_PW'}
-  return(f=='z'||f=='Z')?new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):raw;
-},
-cp=async s=>{try{return await navigator.clipboard.writeText(s),1}catch{let t=document.body.appendChild(document.createElement('textarea'));t.value=s;t.select();let ok=document.execCommand('copy');t.remove();return ok}},
-url=s=>/^(https?:\/\/|data:|blob:|mailto:|tel:)/i.test(s=s.trim())?s:'https://'+s,
-dl=(blob,name)=>{let l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download=name||'file';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),1e3)},
-shrinkImg=file=>new Promise(res=>{
-  let img=new Image(),u=URL.createObjectURL(file);
-  img.onload=()=>{
-    URL.revokeObjectURL(u);
-    let max=480,w=img.width,h=img.height;
-    if(w>max||h>max){if(w>h){h=Math.round(h*max/w);w=max}else{w=Math.round(w*max/h);h=max}}
-    let c=document.createElement('canvas');c.width=w;c.height=h;
-    c.getContext('2d').drawImage(img,0,0,w,h);
-    c.toBlob(async b=>res(new Uint8Array(await b.arrayBuffer())),'image/webp',0.72);
+(async () => {
+  const MODES = ['copy', 'redirect', 'render', 'iframe', 'image', 'text', 'download'];
+  const MODE_LABELS = ['copy', 'redirect', 'render html', 'iframe', 'show image', 'show text', 'download'];
+  const appEl = document.getElementById('app');
+  const pathname = location.pathname;
+  const baseUrl = location.origin + pathname;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const safeDecode = (str) => {
+    try { return decodeURIComponent(str); } catch { return str; }
   };
-  img.onerror=async()=>{URL.revokeObjectURL(u);res(new Uint8Array(await file.arrayBuffer()))};
-  img.src=u;
-}),
-db=JSON.parse(localStorage.getItem('r_db')||'{}');
 
-try{let res=await fetch('links.json',{cache:'no-store'});if(res.ok)Object.assign(db,await res.json())}catch{}
-
-let rawQ=location.search.slice(1),hashSlug=decodeURIComponent(location.hash.slice(1));
-if(hashSlug&&db[hashSlug]){location.replace(db[hashSlug]);return}
-if(rawQ.startsWith('s=')){
-  let slug=decodeURIComponent(rawQ.slice(2).split('&')[0]);
-  if(db[slug]){location.replace(db[slug]);return}
-}
-
-let q=rawQ.replace(/&\?/g,'&').split('&'),mode,text='',fn='',mt='',sig='';
-for(let x of q){
-  if(!x)continue;
-  let i=x.indexOf('='),k=decodeURIComponent(i<0?x:x.slice(0,i)).toLowerCase().trim(),v=i<0?'':decodeURIComponent(x.slice(i+1));
-  if(i<0&&M.includes(k))mode=k;
-  else if(k=='mode')mode=v.toLowerCase().trim();
-  else if(['text','url','html','data'].includes(k))text=v;
-  else if(['name','file','fn'].includes(k))fn=v;
-  else if(['type','mime','mt'].includes(k))mt=v;
-  else if(k=='sha')sig=v;
-}
-
-if(!mode){
-  let m='text',fb=null,fm='';
-  a.innerHTML=`<header><span>ROUTER</span><span id=s>ready</span></header>
-  <div class=p>
-    <div class=g><label>Mode</label><div class=m id=ml></div></div>
-    <div class=g><div class=r style="margin:0 0 4px;justify-content:space-between"><label style="margin:0" id=lb>Payload</label><div><input type=file id=fi><button id=up>upload file</button><button id=clr style="display:none">clear file</button></div></div><textarea id=tx placeholder="Enter text, URL, or HTML..."></textarea></div>
-    <div class=g id=ng style="display:none"><label>Download filename</label><input type=text id=ni placeholder="file.bin"></div>
-    <div class=g><label>Password (optional — PBKDF2-SHA-512 + AES-256-GCM encryption)</label><input type=password id=pw placeholder="Leave blank for unencrypted link"></div>
-    <div class=g><label>Stateless Link (<span id=sz>0</span> chars — URL-safe Base64 + Deflate)</label><div class=u><span id=pv></span><button id=cb>copy</button><button id=eb>run</button></div><div id=wn class=warn></div></div>
-    <div class=g><label>SHA-512 Short Alias (auto-hashed slug or custom name)</label><div class=row><input type=text id=sl placeholder="auto SHA-512 slug"><button id=sv>save alias</button><button id=ex>export links.json</button></div></div>
-  </div>`;
-  let ml=document.getElementById('ml'),tx=document.getElementById('tx'),pv=document.getElementById('pv'),lb=document.getElementById('lb'),s=document.getElementById('s'),fi=document.getElementById('fi'),ni=document.getElementById('ni'),ng=document.getElementById('ng'),clr=document.getElementById('clr'),sz=document.getElementById('sz'),sl=document.getElementById('sl'),wn=document.getElementById('wn'),pw=document.getElementById('pw'),
-  setMode=id=>{m=id;[...ml.children].forEach((x,i)=>x.className=M[i]==m?'a':'')},
-  upd=async()=>{
-    ng.style.display=m=='download'?'block':'none';
-    lb.textContent=fb?`File loaded (${fb.length} bytes)`:(m=='render'?'HTML (deflate+base64)':m=='download'?'File or text to download':m=='image'?'Image URL or uploaded image':'Payload');
-    let pass=pw.value,raw=fb||enc.encode(tx.value),
-    packMode=(m=='render'||m=='download'||(m=='image'&&fb)||fb||!!pass),
-    pay=packMode?await pack(raw,pass):encodeURIComponent(tx.value),
-    chk=packMode?`&sha=${await shaSlug(raw)}`:'',
-    extra=(m=='download'&&ni.value.trim())?`&fn=${encodeURIComponent(ni.value.trim())}`:(m=='image'&&fb&&fm)?`&mt=${encodeURIComponent(fm)}`:'',
-    full=`${base}?${m}&text=${pay}${extra}${chk}`;
-    pv.textContent=full;sz.textContent=full.length;
-    wn.textContent=full.length>30000?'Warning: URL exceeds 30 KB and may be truncated — use Save Alias (?s=...) instead.':'';
-    sl.placeholder=await shaSlug(enc.encode(full));
-  };
-  tx.value=text;ni.value=fn;
-  M.forEach((id,i)=>{let b=ml.appendChild(document.createElement('button'));b.textContent=L[i];if(id==m)b.className='a';b.onclick=()=>{setMode(id);upd()}});
-  tx.oninput=()=>{fb=null;fm='';clr.style.display='none';upd()};
-  ni.oninput=upd;pw.oninput=upd;
-  document.getElementById('up').onclick=()=>fi.click();
-  clr.onclick=()=>{fb=null;fm='';tx.value='';clr.style.display='none';upd()};
-  fi.onchange=async e=>{
-    let f=e.target.files[0];if(!f)return;
-    let isImg=/^image\//i.test(f.type)||/\.(png|jpe?g|gif|webp|svg|avif|ico|bmp)$/i.test(f.name);
-    if(isImg&&!/svg/i.test(f.type)){fb=await shrinkImg(f);fm='image/webp';setMode('image')}
-    else if(isImg){fb=new Uint8Array(await f.arrayBuffer());fm='image/svg+xml';setMode('image')}
-    else{
-      fb=new Uint8Array(await f.arrayBuffer());fm=f.type||'';
-      if(/\.html?$/i.test(f.name)&&m!='download')setMode('render');
-      else if(!/\.(txt|html?|css|js|json|md)$/i.test(f.name))setMode('download');
+  const toBase64Url = (bytes) => {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
     }
-    ni.value=f.name;clr.style.display='inline-flex';
-    tx.value=`[${isImg?'Image':'File'}: ${f.name} — ${fb.length} bytes encoded]`;
-    upd();
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   };
-  document.getElementById('cb').onclick=async()=>{s.textContent=await cp(pv.textContent)?'copied':'failed';setTimeout(()=>s.textContent='ready',1500)};
-  document.getElementById('eb').onclick=()=>location.href=pv.textContent;
-  document.getElementById('sv').onclick=async()=>{
-    let k=(sl.value.trim()||sl.placeholder).replace(/[^a-zA-Z0-9_-]/g,'');
-    let local=JSON.parse(localStorage.getItem('r_db')||'{}');
-    local[k]=pv.textContent;db[k]=pv.textContent;
-    localStorage.setItem('r_db',JSON.stringify(local));
-    let shortUrl=`${base}?s=${k}`;
-    pv.textContent=shortUrl;sz.textContent=shortUrl.length;wn.textContent='';
-    s.textContent=await cp(shortUrl)?`saved ?s=${k}`:'saved';
-    setTimeout(()=>s.textContent='ready',2e3);
-  };
-  document.getElementById('ex').onclick=()=>{
-    dl(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),'links.json');
-    s.textContent='exported links.json';setTimeout(()=>s.textContent='ready',2e3);
-  };
-  upd();
-  return;
-}
 
-// Resolve packed/encrypted payload if needed
-let isPacked=/^[zZrR][A-Za-z0-9_-]{4,}$/.test(text),bytes=null;
-if(isPacked){
-  bytes=await unpack(text,'');
-  while(bytes==='NEED_PW'||bytes==='BAD_PW'){
-    let pw=await new Promise(res=>{
-      a.innerHTML=`<header><span>LOCKED (${mode.toUpperCase()})</span><a href="${p}">editor</a></header>
-      <div class=p><div class=g><label>${bytes==='BAD_PW'?'Wrong password — try again':'Enter password to decrypt (PBKDF2-SHA-512)'}</label><div class=row><input type=password id=dpw autofocus><button id=ub>unlock</button></div></div></div>`;
-      let inp=document.getElementById('dpw'),go=()=>res(inp.value);
-      document.getElementById('ub').onclick=go;
-      inp.onkeydown=e=>{if(e.key=='Enter')go()};
-    });
-    if(pw===null)return;
-    bytes=await unpack(text,pw);
+  const fromBase64Url = (str) => {
+    try {
+      const normalized = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+      return Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+    } catch {
+      return null;
+    }
+  };
+
+  const deriveKey = async (password, salt) => {
+    const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-512' },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  };
+
+  const lockBytes = async (bytes, password) => {
+    const salt = crypto.getRandomValues(new Uint8Array(12));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(password, salt), bytes));
+    const out = new Uint8Array(24 + ct.length);
+    out.set(salt, 0);
+    out.set(iv, 12);
+    out.set(ct, 24);
+    return out;
+  };
+
+  const unlockBytes = async (bytes, password) => {
+    if (!bytes || bytes.length < 25) return null;
+    try {
+      return new Uint8Array(
+        await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: bytes.slice(12, 24) },
+          await deriveKey(password, bytes.slice(0, 12)),
+          bytes.slice(24)
+        )
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  const shaSlug = async (bytes) => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-512', bytes))).slice(0, 8);
+
+  const pack = async (bytes, password) => {
+    const compressed = new Uint8Array(
+      await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()
+    );
+    const useDeflate = compressed.length < bytes.length;
+    let body = useDeflate ? compressed : bytes;
+    if (password) body = await lockBytes(body, password);
+    const prefix = password ? (useDeflate ? 'Z' : 'R') : (useDeflate ? 'z' : 'r');
+    return prefix + toBase64Url(body);
+  };
+
+  const unpack = async (packed, password) => {
+    if (!packed) return null;
+    const prefix = packed[0];
+    let raw = fromBase64Url(packed.slice(1));
+    if (!raw) return null;
+    if (prefix === 'Z' || prefix === 'R') {
+      if (!password) return 'NEED_PW';
+      raw = await unlockBytes(raw, password);
+      if (!raw) return 'BAD_PW';
+    }
+    if (prefix === 'z' || prefix === 'Z') {
+      try {
+        return new Uint8Array(
+          await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
+        );
+      } catch {
+        return null;
+      }
+    }
+    return raw;
+  };
+
+  const copyText = async (str) => {
+    try {
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      const textarea = document.body.appendChild(document.createElement('textarea'));
+      textarea.value = str;
+      textarea.select();
+      const ok = document.execCommand('copy');
+      textarea.remove();
+      return ok;
+    }
+  };
+
+  const normalizeUrl = (str) => {
+    const trimmed = str.trim();
+    if (/^(javascript|vbscript):/i.test(trimmed)) return 'about:blank';
+    return /^(https?:\/\/|data:|blob:|mailto:|tel:)/i.test(trimmed) ? trimmed : 'https://' + trimmed;
+  };
+
+  const triggerDownload = (blob, filename) => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename || 'file';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+
+  const shrinkImage = (file) => new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 480;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
+        else { width = Math.round((width * maxDim) / height); height = maxDim; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      canvas.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), 'image/webp', 0.72);
+    };
+    img.onerror = async () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(new Uint8Array(await file.arrayBuffer()));
+    };
+    img.src = objectUrl;
+  });
+
+  const renderHeader = (labelText) => {
+    const header = document.createElement('header');
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = labelText;
+    const editorLink = document.createElement('a');
+    editorLink.href = pathname;
+    editorLink.textContent = 'editor';
+    header.append(titleSpan, editorLink);
+    return header;
+  };
+
+  const showMessage = (msg) => {
+    appEl.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'output';
+    box.textContent = msg;
+    appEl.appendChild(box);
+  };
+
+  let db = {};
+  try { db = JSON.parse(localStorage.getItem('r_db') || '{}'); } catch {}
+  try {
+    const res = await fetch('links.json', { cache: 'no-store' });
+    if (res.ok) Object.assign(db, await res.json());
+  } catch {}
+
+  const rawQuery = location.search.slice(1);
+  const hashSlug = safeDecode(location.hash.slice(1));
+  if (hashSlug && db[hashSlug]) { location.replace(db[hashSlug]); return; }
+  if (rawQuery.startsWith('s=')) {
+    const slug = safeDecode(rawQuery.slice(2).split('&')[0]);
+    if (db[slug]) { location.replace(db[slug]); return; }
   }
-  if(!bytes){a.innerHTML='<div class=o>Corrupted payload.</div>';return}
-  if(sig&&await shaSlug(bytes)!==sig){a.innerHTML='<div class=o>SHA-512 integrity check failed.</div>';return}
-}
 
-let decodedText=bytes?dec.decode(bytes):text;
+  let mode = '';
+  let text = '';
+  let filename = '';
+  let mimeType = '';
+  let shaSignature = '';
 
-if(mode=='redirect'&&decodedText.trim())location.replace(url(decodedText));
-else if(mode=='render'){
-  document.open();document.write(decodedText);document.close();
-}else if(mode=='iframe')document.body.innerHTML=`<iframe class=f src="${url(decodedText).replace(/"/g,'&quot;')}"></iframe>`;
-else if(mode=='image'){
-  let src=bytes?URL.createObjectURL(new Blob([bytes],{type:mt||'image/webp'})):url(decodedText);
-  a.innerHTML=`<header><span>IMAGE</span><a href="${p}">editor</a></header><img src="${src.replace(/"/g,'&quot;')}"><div class=r><a href="${src.replace(/"/g,'&quot;')}" target=_blank>open full</a><button id=dlb>save image</button></div>`;
-  document.getElementById('dlb').onclick=()=>{if(bytes)dl(new Blob([bytes],{type:mt||'image/webp'}),'image.'+(mt.split('/')[1]||'webp'));else window.open(src,'_blank')};
-}else if(mode=='download'){
-  let isUrl=!bytes&&/^https?:\/\//i.test(decodedText.trim()),name=fn||'download.bin';
-  a.innerHTML=`<header><span>DOWNLOAD</span><a href="${p}">editor</a></header><div class=o id=out></div><div class=r><button id=b>download again</button></div>`;
-  document.getElementById('out').textContent=`File: ${name}${bytes?` (${bytes.length} bytes)`:''}`;
-  let trig=()=>{if(isUrl){let l=document.createElement('a');l.href=decodedText.trim();l.download=name;l.target='_blank';l.click()}else dl(new Blob([bytes||decodedText]),name)};
-  document.getElementById('b').onclick=trig;
-  trig();
-}else{
-  let c=mode=='copy'?await cp(decodedText):0;
-  a.innerHTML=`<header><span>${mode.toUpperCase()}</span><a href="${p}">editor</a></header><div class=o id=out></div><div class=r><button id=b>${mode=='copy'?(c?'copied':'click to copy'):'copy'}</button></div>`;
-  document.getElementById('out').textContent=decodedText;
-  document.getElementById('b').onclick=async e=>{e.target.textContent=await cp(decodedText)?'copied':'failed'};
-}
+  for (const part of rawQuery.replace(/&\?/g, '&').split('&')) {
+    if (!part) continue;
+    const eq = part.indexOf('=');
+    const key = safeDecode(eq < 0 ? part : part.slice(0, eq)).toLowerCase().trim();
+    const value = eq < 0 ? '' : safeDecode(part.slice(eq + 1));
+    if (eq < 0 && MODES.includes(key)) mode = key;
+    else if (key === 'mode') mode = value.toLowerCase().trim();
+    else if (['text', 'url', 'html', 'data'].includes(key)) text = value;
+    else if (['name', 'file', 'fn'].includes(key)) filename = value;
+    else if (['type', 'mime', 'mt'].includes(key)) mimeType = value;
+    else if (key === 'sha') shaSignature = value;
+  }
+
+  if (!mode) {
+    let selectedMode = 'text';
+    let fileBytes = null;
+    let fileMime = '';
+
+    appEl.innerHTML = `<header><span>ROUTER</span><span id="status">ready</span></header>
+    <div class="panel">
+      <div class="group"><label>Mode</label><div class="modes" id="mode-list"></div></div>
+      <div class="group">
+        <div class="actions" style="margin:0 0 4px;justify-content:space-between">
+          <label style="margin:0" id="payload-label">Payload</label>
+          <div><input type="file" id="file-input"><button id="upload-btn">upload file</button><button id="clear-btn" style="display:none">clear file</button></div>
+        </div>
+        <textarea id="payload-input" placeholder="Enter text, URL, or HTML..."></textarea>
+      </div>
+      <div class="group" id="name-group" style="display:none"><label>Download filename</label><input type="text" id="name-input" placeholder="file.bin"></div>
+      <div class="group"><label>Password (optional — PBKDF2-SHA-512 + AES-256-GCM encryption)</label><input type="password" id="pw-input" placeholder="Leave blank for unencrypted link"></div>
+      <div class="group"><label>Stateless Link (<span id="url-size">0</span> chars — URL-safe Base64 + Deflate)</label><div class="url-box"><span id="preview"></span><button id="copy-btn">copy</button><button id="run-btn">run</button></div><div id="warn" class="warn"></div></div>
+      <div class="group"><label>SHA-512 Short Alias (auto-hashed slug or custom name)</label><div class="row"><input type="text" id="slug-input" placeholder="auto SHA-512 slug"><button id="save-btn">save alias</button><button id="export-btn">export links.json</button></div></div>
+    </div>`;
+
+    const modeList = document.getElementById('mode-list');
+    const payloadInput = document.getElementById('payload-input');
+    const previewEl = document.getElementById('preview');
+    const payloadLabel = document.getElementById('payload-label');
+    const statusEl = document.getElementById('status');
+    const fileInput = document.getElementById('file-input');
+    const nameInput = document.getElementById('name-input');
+    const nameGroup = document.getElementById('name-group');
+    const clearBtn = document.getElementById('clear-btn');
+    const urlSizeEl = document.getElementById('url-size');
+    const slugInput = document.getElementById('slug-input');
+    const warnEl = document.getElementById('warn');
+    const pwInput = document.getElementById('pw-input');
+
+    const setMode = (id) => {
+      selectedMode = id;
+      [...modeList.children].forEach((btn, i) => { btn.className = MODES[i] === selectedMode ? 'active' : ''; });
+    };
+
+    const updatePreview = async () => {
+      nameGroup.style.display = selectedMode === 'download' ? 'block' : 'none';
+      payloadLabel.textContent = fileBytes
+        ? `File loaded (${fileBytes.length} bytes)`
+        : selectedMode === 'render' ? 'HTML (deflate+base64)'
+        : selectedMode === 'download' ? 'File or text to download'
+        : selectedMode === 'image' ? 'Image URL or uploaded image'
+        : 'Payload';
+      const password = pwInput.value;
+      const raw = fileBytes || encoder.encode(payloadInput.value);
+      const shouldPack = selectedMode === 'render' || selectedMode === 'download' || (selectedMode === 'image' && !!fileBytes) || !!fileBytes || !!password;
+      const payloadParam = shouldPack ? await pack(raw, password) : encodeURIComponent(payloadInput.value);
+      const shaParam = shouldPack ? `&sha=${await shaSlug(raw)}` : '';
+      const extraParam = selectedMode === 'download' && nameInput.value.trim()
+        ? `&fn=${encodeURIComponent(nameInput.value.trim())}`
+        : selectedMode === 'image' && fileBytes && fileMime
+          ? `&mt=${encodeURIComponent(fileMime)}`
+          : '';
+      const fullUrl = `${baseUrl}?${selectedMode}&text=${payloadParam}${extraParam}${shaParam}`;
+      previewEl.textContent = fullUrl;
+      urlSizeEl.textContent = fullUrl.length;
+      warnEl.textContent = fullUrl.length > 30000 ? 'Warning: URL exceeds 30 KB and may be truncated — use Save Alias (?s=...) instead.' : '';
+      slugInput.placeholder = await shaSlug(encoder.encode(fullUrl));
+    };
+
+    payloadInput.value = text;
+    nameInput.value = filename;
+    MODES.forEach((id, i) => {
+      const btn = modeList.appendChild(document.createElement('button'));
+      btn.textContent = MODE_LABELS[i];
+      if (id === selectedMode) btn.className = 'active';
+      btn.onclick = () => { setMode(id); updatePreview(); };
+    });
+
+    payloadInput.oninput = () => { fileBytes = null; fileMime = ''; clearBtn.style.display = 'none'; updatePreview(); };
+    nameInput.oninput = updatePreview;
+    pwInput.oninput = updatePreview;
+    document.getElementById('upload-btn').onclick = () => fileInput.click();
+    clearBtn.onclick = () => { fileBytes = null; fileMime = ''; payloadInput.value = ''; clearBtn.style.display = 'none'; updatePreview(); };
+
+    fileInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const isImage = /^image\//i.test(file.type) || /\.(png|jpe?g|gif|webp|svg|avif|ico|bmp)$/i.test(file.name);
+      if (isImage && !/svg/i.test(file.type)) {
+        fileBytes = await shrinkImage(file);
+        fileMime = 'image/webp';
+        setMode('image');
+      } else if (isImage) {
+        fileBytes = new Uint8Array(await file.arrayBuffer());
+        fileMime = 'image/svg+xml';
+        setMode('image');
+      } else {
+        fileBytes = new Uint8Array(await file.arrayBuffer());
+        fileMime = file.type || '';
+        if (/\.html?$/i.test(file.name) && selectedMode !== 'download') setMode('render');
+        else if (!/\.(txt|html?|css|js|json|md)$/i.test(file.name)) setMode('download');
+      }
+      nameInput.value = file.name;
+      clearBtn.style.display = 'inline-flex';
+      payloadInput.value = `[${isImage ? 'Image' : 'File'}: ${file.name} — ${fileBytes.length} bytes encoded]`;
+      updatePreview();
+    };
+
+    document.getElementById('copy-btn').onclick = async () => {
+      statusEl.textContent = (await copyText(previewEl.textContent)) ? 'copied' : 'failed';
+      setTimeout(() => { statusEl.textContent = 'ready'; }, 1500);
+    };
+    document.getElementById('run-btn').onclick = () => { location.href = previewEl.textContent; };
+    document.getElementById('save-btn').onclick = async () => {
+      const key = (slugInput.value.trim() || slugInput.placeholder).replace(/[^a-zA-Z0-9_-]/g, '');
+      const local = JSON.parse(localStorage.getItem('r_db') || '{}');
+      local[key] = previewEl.textContent;
+      db[key] = previewEl.textContent;
+      localStorage.setItem('r_db', JSON.stringify(local));
+      const shortUrl = `${baseUrl}?s=${key}`;
+      previewEl.textContent = shortUrl;
+      urlSizeEl.textContent = shortUrl.length;
+      warnEl.textContent = '';
+      statusEl.textContent = (await copyText(shortUrl)) ? `saved ?s=${key}` : 'saved';
+      setTimeout(() => { statusEl.textContent = 'ready'; }, 2000);
+    };
+    document.getElementById('export-btn').onclick = () => {
+      triggerDownload(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }), 'links.json');
+      statusEl.textContent = 'exported links.json';
+      setTimeout(() => { statusEl.textContent = 'ready'; }, 2000);
+    };
+
+    updatePreview();
+    return;
+  }
+
+  // Only treat payload as packed when sha signature is present or mode inherently packs payloads
+  const looksPacked = /^[zZrR][A-Za-z0-9_-]{4,}$/.test(text);
+  const shouldUnpack = looksPacked && (Boolean(shaSignature) || mode === 'render' || mode === 'download');
+  let bytes = null;
+
+  if (shouldUnpack) {
+    bytes = await unpack(text, '');
+    while (bytes === 'NEED_PW' || bytes === 'BAD_PW') {
+      const pw = await new Promise((resolve) => {
+        appEl.replaceChildren(renderHeader(`LOCKED (${mode.toUpperCase()})`));
+        const panel = document.createElement('div');
+        panel.className = 'panel';
+        panel.innerHTML = `<div class="group"><label id="pw-lbl"></label><div class="row"><input type="password" id="dpw" autofocus><button id="ub">unlock</button></div></div>`;
+        panel.querySelector('#pw-lbl').textContent = bytes === 'BAD_PW'
+          ? 'Wrong password — try again'
+          : 'Enter password to decrypt (PBKDF2-SHA-512)';
+        appEl.appendChild(panel);
+        const inp = panel.querySelector('#dpw');
+        const submit = () => resolve(inp.value);
+        panel.querySelector('#ub').onclick = submit;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+      });
+      if (pw === null) return;
+      bytes = await unpack(text, pw);
+    }
+    if (!bytes) { showMessage('Corrupted payload.'); return; }
+    if (shaSignature && (await shaSlug(bytes)) !== shaSignature) {
+      showMessage('SHA-512 integrity check failed.');
+      return;
+    }
+  }
+
+  const decodedText = bytes ? decoder.decode(bytes) : text;
+
+  if (mode === 'redirect' && decodedText.trim()) {
+    location.replace(normalizeUrl(decodedText));
+  } else if (mode === 'render') {
+    const frame = document.createElement('iframe');
+    frame.className = 'full-frame';
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
+    frame.srcdoc = decodedText;
+    document.body.replaceChildren(frame);
+  } else if (mode === 'iframe') {
+    const frame = document.createElement('iframe');
+    frame.className = 'full-frame';
+    frame.src = normalizeUrl(decodedText);
+    document.body.replaceChildren(frame);
+  } else if (mode === 'image') {
+    const src = bytes ? URL.createObjectURL(new Blob([bytes], { type: mimeType || 'image/webp' })) : normalizeUrl(decodedText);
+    appEl.replaceChildren(renderHeader('IMAGE'));
+    const img = document.createElement('img');
+    img.src = src;
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const openLink = document.createElement('a');
+    openLink.href = src;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener noreferrer';
+    openLink.textContent = 'open full';
+    const saveBtn = document.createElement('button');
+    saveBtn.textContent = 'save image';
+    saveBtn.onclick = () => {
+      if (bytes) triggerDownload(new Blob([bytes], { type: mimeType || 'image/webp' }), 'image.' + (mimeType.split('/')[1] || 'webp'));
+      else window.open(src, '_blank', 'noopener,noreferrer');
+    };
+    actions.append(openLink, saveBtn);
+    appEl.append(img, actions);
+  } else if (mode === 'download') {
+    const isUrl = !bytes && /^https?:\/\//i.test(decodedText.trim());
+    const dlName = filename || 'download.bin';
+    appEl.replaceChildren(renderHeader('DOWNLOAD'));
+    const out = document.createElement('div');
+    out.className = 'output';
+    out.textContent = `File: ${dlName}${bytes ? ` (${bytes.length} bytes)` : ''}`;
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const dlBtn = document.createElement('button');
+    dlBtn.textContent = 'download again';
+    const runDownload = () => {
+      if (isUrl) {
+        const link = document.createElement('a');
+        link.href = decodedText.trim();
+        link.download = dlName;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.click();
+      } else {
+        triggerDownload(new Blob([bytes || decodedText]), dlName);
+      }
+    };
+    dlBtn.onclick = runDownload;
+    actions.appendChild(dlBtn);
+    appEl.append(out, actions);
+    runDownload();
+  } else {
+    const copied = mode === 'copy' ? await copyText(decodedText) : false;
+    appEl.replaceChildren(renderHeader(mode.toUpperCase()));
+    const out = document.createElement('div');
+    out.className = 'output';
+    out.textContent = decodedText;
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.textContent = mode === 'copy' ? (copied ? 'copied' : 'click to copy') : 'copy';
+    copyBtn.onclick = async () => { copyBtn.textContent = (await copyText(decodedText)) ? 'copied' : 'failed'; };
+    actions.appendChild(copyBtn);
+    appEl.append(out, actions);
+  }
 })();
 </script>
+</body>
+</html>

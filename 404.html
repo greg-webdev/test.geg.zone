@@ -1,68 +1,104 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>404 Not Found</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            surface: '#161618',
-            muted: '#8e8e93',
-            darker: '#6e6e73',
-            bright: '#f5f5f7',
-          },
-          borderRadius: {
-            subtle: '3px',
-          }
-        }
-      }
-    };
-  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    ::selection { background: #2c2c2e; color: #f5f5f7; }
+    body {
+      background: #161618;
+      color: #8e8e93;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    #bg-canvas, .vignette {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    #bg-canvas { display: block; }
+    .vignette {
+      background: radial-gradient(circle at center, rgba(22, 22, 24, 0.35) 0%, rgba(22, 22, 24, 0.88) 100%);
+    }
+    .wrap {
+      position: relative;
+      z-index: 10;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 24px;
+    }
+    main { max-width: 32rem; width: 100%; }
+    h1 {
+      font-size: clamp(4.5rem, 11vw, 8rem);
+      font-weight: 300;
+      letter-spacing: -0.05em;
+      line-height: 1;
+      color: #f5f5f7;
+      user-select: none;
+    }
+    .copy { margin-top: 24px; }
+    h2 {
+      font-size: 1.125rem;
+      font-weight: 400;
+      color: #d1d1d6;
+      letter-spacing: -0.015em;
+    }
+    p {
+      margin-top: 8px;
+      font-size: 0.875rem;
+      line-height: 1.625;
+      color: #8e8e93;
+      max-width: 28rem;
+    }
+    nav {
+      padding-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.875rem;
+    }
+    nav a, nav button {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      border-radius: 3px;
+      color: #6e6e73;
+      text-decoration: none;
+      font: inherit;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+    nav a:hover, nav button:hover { color: #f5f5f7; }
+  </style>
 </head>
-<body class="bg-[#161618] text-[#8e8e93] font-sans antialiased selection:bg-[#2c2c2e] selection:text-[#f5f5f7] overflow-hidden m-0 p-0">
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div class="vignette"></div>
 
-  <canvas id="bg-canvas" class="fixed inset-0 w-full h-full block pointer-events-none z-0"></canvas>
-
-  <div class="fixed inset-0 pointer-events-none z-0 bg-[radial-gradient(circle_at_center,rgba(22,22,24,0.35)_0%,rgba(22,22,24,0.88)_100%)]"></div>
-
-  <div class="relative z-10 h-screen w-screen flex items-center justify-center px-6 sm:px-12">
-
-    <main class="max-w-lg w-full">
-      <div class="space-y-4">
-        <h1 class="text-7xl sm:text-8xl md:text-9xl font-light tracking-tighter text-[#f5f5f7] leading-none select-none">
-          404
-        </h1>
-
-        <div class="space-y-2 pt-2">
-          <h2 class="text-base sm:text-lg font-normal text-[#d1d1d6] tracking-tight">
-            Page not found
-          </h2>
-          <p class="text-sm text-[#8e8e93] leading-relaxed max-w-md font-normal">
-            The page you are searching for does not exist or has been moved to another location.
-          </p>
-        </div>
-
-        <nav aria-label="Error navigation" class="pt-4 flex flex-wrap items-center gap-6 text-xs sm:text-sm">
-          <a href="https://notgreg.space" class="no-underline rounded-[3px] text-[#6e6e73] hover:text-[#f5f5f7] transition-colors duration-200 cursor-pointer">
-            Return Home
-          </a>
-          <button type="button" id="action-back" class="bg-transparent border-0 p-0 rounded-[3px] text-[#6e6e73] hover:text-[#f5f5f7] transition-colors duration-200 cursor-pointer font-normal text-xs sm:text-sm">
-            Go back
-          </button>
-        </nav>
+  <div class="wrap">
+    <main>
+      <h1>404</h1>
+      <div class="copy">
+        <h2>Page not found</h2>
+        <p>The page you are searching for does not exist or has been moved to another location.</p>
       </div>
+      <nav aria-label="Error navigation">
+        <a href="/">Return Home</a>
+        <button type="button" id="action-back">Go back</button>
+      </nav>
     </main>
   </div>
 
@@ -93,15 +129,12 @@
         canvas.style.width = width + 'px';
         canvas.style.height = height + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
         initParticles();
       }
 
       function initParticles() {
         particles = [];
-        const area = width * height;
-        const count = Math.min(Math.max(Math.floor(area / 14000), 36), 110);
-
+        const count = Math.min(Math.max(Math.floor((width * height) / 14000), 36), 110);
         for (let i = 0; i < count; i++) {
           particles.push({
             x: Math.random() * width,
@@ -116,7 +149,9 @@
 
       function renderParticles() {
         const linkDist = 115;
+        const linkDistSq = linkDist * linkDist;
         const mouseRadius = 140;
+        const mouseRadiusSq = mouseRadius * mouseRadius;
 
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
@@ -131,8 +166,9 @@
           if (pointer.active) {
             const dx = p.x - pointer.x;
             const dy = p.y - pointer.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < mouseRadius && dist > 0.001) {
+            const distSq = dx * dx + dy * dy;
+            if (distSq < mouseRadiusSq && distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
               const push = (1 - dist / mouseRadius) * 0.65;
               p.x += (dx / dist) * push;
               p.y += (dy / dist) * push;
@@ -148,10 +184,9 @@
             const p2 = particles[j];
             const dx = p.x - p2.x;
             const dy = p.y - p2.y;
-            const dist = Math.hypot(dx, dy);
-
-            if (dist < linkDist) {
-              const lineAlpha = (1 - dist / linkDist) * 0.12;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < linkDistSq) {
+              const lineAlpha = (1 - Math.sqrt(distSq) / linkDist) * 0.12;
               ctx.strokeStyle = `rgba(161, 161, 170, ${lineAlpha.toFixed(4)})`;
               ctx.lineWidth = 0.75;
               ctx.beginPath();
@@ -165,12 +200,10 @@
 
       function animate() {
         ctx.clearRect(0, 0, width, height);
-
         if (pointer.active) {
           pointer.x += (pointer.targetX - pointer.x) * 0.2;
           pointer.y += (pointer.targetY - pointer.y) * 0.2;
         }
-
         renderParticles();
         requestAnimationFrame(animate);
       }
@@ -185,48 +218,38 @@
         pointer.active = true;
       }, { passive: true });
 
-      window.addEventListener('mouseleave', () => {
-        pointer.active = false;
-      });
+      window.addEventListener('mouseleave', () => { pointer.active = false; });
 
       window.addEventListener('touchstart', (e) => {
-        if (e.touches && e.touches[0]) {
-          const t = e.touches[0];
-          pointer.x = t.clientX;
-          pointer.y = t.clientY;
-          pointer.targetX = t.clientX;
-          pointer.targetY = t.clientY;
+        const t = e.touches && e.touches[0];
+        if (t) {
+          pointer.x = pointer.targetX = t.clientX;
+          pointer.y = pointer.targetY = t.clientY;
           pointer.active = true;
         }
       }, { passive: true });
 
       window.addEventListener('touchmove', (e) => {
-        if (e.touches && e.touches[0]) {
-          const t = e.touches[0];
+        const t = e.touches && e.touches[0];
+        if (t) {
           pointer.targetX = t.clientX;
           pointer.targetY = t.clientY;
           pointer.active = true;
         }
       }, { passive: true });
 
-      window.addEventListener('touchend', () => {
-        pointer.active = false;
-      });
+      window.addEventListener('touchend', () => { pointer.active = false; });
 
       document.getElementById('action-back').addEventListener('click', () => {
-        if (window.history.length > 1) {
-          window.history.back();
-        } else {
-          window.location.href = 'https://notgreg.space';
-        }
+        if (window.history.length > 1) window.history.back();
+        else window.location.href = '/';
       });
 
       window.addEventListener('resize', resizeCanvas);
-
-      window.onload = function () {
+      window.addEventListener('load', () => {
         resizeCanvas();
         animate();
-      };
+      });
     })();
   </script>
 </body>

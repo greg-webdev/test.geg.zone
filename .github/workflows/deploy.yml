@@ -6,9 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # Needed to cache the live snapshot on gh-pages for fast incremental deploys
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: "pages"
@@ -21,6 +19,10 @@ jobs:
   fast-deploy-changed:
     name: Fast-Track Changed Files
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.fast_deployment.outputs.page_url }}
@@ -31,16 +33,26 @@ jobs:
       - name: Checkout Current Source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           path: src
 
       - name: Detect Changed Files
         id: diff
         working-directory: src
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
         run: |
-          if git rev-parse HEAD~1 >/dev/null 2>&1; then
-            git diff --name-only --diff-filter=ACMR HEAD~1 HEAD > ../changed.txt
-            git diff --name-only --diff-filter=D HEAD~1 HEAD > ../deleted.txt
+          BASE_REF=""
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            BASE_REF="$BEFORE_SHA"
+          elif git rev-parse HEAD~1 >/dev/null 2>&1; then
+            BASE_REF="HEAD~1"
+          fi
+
+          if [ -n "$BASE_REF" ]; then
+            git diff --name-only --diff-filter=ACMR "$BASE_REF" "$CURRENT_SHA" > ../changed.txt
+            git diff --name-only --diff-filter=D "$BASE_REF" "$CURRENT_SHA" > ../deleted.txt
           else
             find . -maxdepth 3 -not -path '*/.*' -type f | sed 's|^\./||' > ../changed.txt
             touch ../deleted.txt
@@ -90,16 +102,13 @@ jobs:
           # Inject globals into changed HTML files only
           cp -r src/scripts delta/scripts
           cd delta
-          node scripts/inject-global.js
+          PROTECTED_CREDS="${{ secrets.PROTECTED_CREDS }}" node scripts/inject-global.js
           rm -rf scripts
           cd ..
 
-          # Merge processed changed files into live snapshot
+          # Merge processed changed files into live snapshot & strip dev files recursively
           cp -r delta/. live/
-          rm -rf live/.git live/.github live/scripts live/mc2/incari/proxchat-server \
-                 live/*.py live/*.ts live/*.tsx live/*.jsx live/*.sh live/*.bat \
-                 live/*.ps1 live/*.map live/*.pem live/*.key live/*.crt live/*.rules \
-                 live/package*.json live/tsconfig.json
+          bash src/scripts/clean-dist.sh live
 
       - name: Setup Pages Target (Fast-Track)
         if: steps.check_live.outputs.has_live == 'true'
@@ -145,8 +154,8 @@ jobs:
             sitemap.html
           retention-days: 1
 
-  asset-check:
-    name: HTML & Link Audit
+  site-audit:
+    name: HTML, Security & Payload Audit
     needs: fast-deploy-changed
     if: always()
     runs-on: ubuntu-latest
@@ -154,54 +163,31 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      - name: Audit HTML Structure
+      - name: Audit HTML Links & Insecure Assets
         run: |
           node -e '
           const fs = require("fs");
-          const files = fs.readdirSync(".").filter(f => f.endsWith(".html"));
-          files.forEach(file => {
-            const content = fs.readFileSync(file, "utf8");
-            const links = [...content.matchAll(/href=["\x27](.*?)["\x27]/g)].map(m => m[1]);
-            console.log(`[PASS] ${file} (${links.length} links checked)`);
-          });
-          '
-
-  bundle-budget:
-    name: Payload Budget
-    needs: fast-deploy-changed
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Calculate Weights
-        run: |
-          find . -maxdepth 2 -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.ttf" \) -exec du -h {} + | sort -hr
-
-  security-audit:
-    name: Security & Protocol Audit
-    needs: fast-deploy-changed
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Inspect Insecure Assets
-        run: |
-          node -e '
-          const fs = require("fs");
-          const files = fs.readdirSync(".").filter(f => f.endsWith(".html"));
-          files.forEach(f => {
-            const raw = fs.readFileSync(f, "utf8");
+          const path = require("path");
+          const { walkHtmlFiles } = require("./scripts/lib/html-files");
+          const files = walkHtmlFiles(process.cwd());
+          let failed = false;
+          for (const file of files) {
+            const rel = path.relative(process.cwd(), file);
+            const raw = fs.readFileSync(file, "utf8");
             const insecure = [...raw.matchAll(/src=["\x27]http:\/\/(.*?)["\x27]/g)];
             if (insecure.length > 0) {
-              console.error(`[FAIL] Insecure HTTP asset in ${f}`);
-              process.exit(1);
+              console.error(`[FAIL] Insecure HTTP asset in ${rel}`);
+              failed = true;
             }
-          });
+            const links = [...raw.matchAll(/href=["\x27]([^"\x27#?]+)["\x27]/g)].map(m => m[1]);
+            console.log(`[PASS] ${rel} (${links.length} links scanned)`);
+          }
+          if (failed) process.exit(1);
           '
+
+      - name: Calculate Payload Weights
+        run: |
+          find . -maxdepth 2 -not -path './.git*' -not -path './.agents*' -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.ttf" \) -exec du -h {} + | sort -hr
 
   build-aboutrepo:
     name: Build About Repo Page
@@ -339,8 +325,12 @@ jobs:
   # =========================================================
   assemble-package:
     name: Assemble Full Release
-    needs: [build-sitemap, asset-check, bundle-budget, security-audit, build-aboutrepo]
+    needs: [build-sitemap, site-audit, build-aboutrepo]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
@@ -358,10 +348,12 @@ jobs:
           path: aboutrepo
 
       - name: Inject Globals & Clean Dev Files
+        env:
+          PROTECTED_CREDS: ${{ secrets.PROTECTED_CREDS }}
         run: |
           node scripts/inject-global.js
-          # Keeps encrypted/ folder and headered files intact while stripping backend/dev source
-          rm -rf .git .github scripts mc2/incari/proxchat-server *.py *.ts *.tsx *.jsx *.sh *.bat *.ps1 *.map *.pem *.key *.crt *.rules package*.json tsconfig.json
+          # Keeps encrypted/ folder and headered files intact while stripping backend/dev source recursively
+          bash scripts/clean-dist.sh .
 
       - name: Sync Snapshot to gh-pages Branch (For Future Fast Deploys)
         run: |
@@ -390,6 +382,9 @@ jobs:
   deploy-live:
     name: Deploy Full Site Live to Pages
     needs: assemble-package
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

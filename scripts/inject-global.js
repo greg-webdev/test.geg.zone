@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
+const { walkHtmlFiles } = require('./lib/html-files');
 const { isProtectedContent, wrapWith401Gate } = require('./protect-content');
 
 const ROOT_DIR = process.cwd();
-const IGNORE_DIRS = new Set(['.git', '.github', 'node_modules', '.vscode', 'scripts', 'mc2', 'mods', 'incari']);
+const IGNORE_DIRS = ['mc2', 'mods', 'incari'];
 const siteGlobalPath = path.join(__dirname, 'site-global.js');
 
 if (!fs.existsSync(siteGlobalPath)) {
@@ -13,24 +14,12 @@ if (!fs.existsSync(siteGlobalPath)) {
 
 const siteGlobalTag = `\n<script>\n${fs.readFileSync(siteGlobalPath, 'utf8')}\n</script>\n`;
 
-function walk(dir, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!IGNORE_DIRS.has(entry.name)) walk(path.join(dir, entry.name), out);
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.html')) {
-      out.push(path.join(dir, entry.name));
-    }
-  }
-  return out;
-}
-
 let updated = 0;
-for (const file of walk(ROOT_DIR)) {
+for (const file of walkHtmlFiles(ROOT_DIR, { ignoreDirs: IGNORE_DIRS })) {
   const baseName = path.basename(file);
   if (baseName.startsWith('google') && baseName.endsWith('.html')) continue;
   const content = fs.readFileSync(file, 'utf8');
   const needs401 = isProtectedContent(content, file, ROOT_DIR);
-  // Skip already-encrypted vault shells or files that already have the global script (unless they need 401 wrapping)
   if ((content.includes('__ENCRYPTED_PAYLOAD__') || content.includes('__NG_GLOBAL_LOADED__')) && !needs401) continue;
 
   let next = content;
@@ -50,4 +39,4 @@ for (const file of walk(ROOT_DIR)) {
   updated++;
 }
 
-console.log(`[GLOBAL] Injected site-global.js into ${updated} unencrypted HTML files.`);
+console.log(`[GLOBAL] Injected site-global.js into ${updated} HTML files.`);

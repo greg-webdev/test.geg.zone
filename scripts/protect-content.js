@@ -1,22 +1,45 @@
 const crypto = require('crypto');
 const path = require('path');
 
-const VALID_CREDS = ['geg:iamgeger'];
+const VALID_CREDS = [];
+
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+const PBKDF2_ITERATIONS = 100000;
+
+function formatCred({ user, pass }) {
+  return `${user}\0${pass}`;
+}
 
 function addValidCred(user, pass) {
-  const entry = pass !== undefined ? `${user}:${pass}` : String(user || '');
-  if (!entry || !entry.includes(':')) {
-    throw new Error('Invalid credential format; expected addValidCred(user, pass) or "user:pass"');
+  let pair;
+  if (pass !== undefined) {
+    pair = { user: String(user), pass: String(pass) };
+  } else {
+    const raw = String(user || '');
+    const sep = raw.indexOf(':');
+    if (sep === -1) {
+      throw new Error('Invalid credential format; expected addValidCred(user, pass) or "user:pass"');
+    }
+    pair = { user: raw.slice(0, sep), pass: raw.slice(sep + 1) };
   }
-  if (!VALID_CREDS.includes(entry)) {
-    VALID_CREDS.push(entry);
+  if (!pair.user) {
+    throw new Error('Invalid credential: username cannot be empty');
+  }
+  if (!VALID_CREDS.some((c) => c.user === pair.user && c.pass === pair.pass)) {
+    VALID_CREDS.push(pair);
   }
   return VALID_CREDS;
 }
 
-addValidCred('cl', '1212');
-addValidCred('GrumpyPants', 'GrumpyPants');
-addValidCred('sanjit', '1212');
+// Load credentials from PROTECTED_CREDS env var (comma or newline separated "user:pass" entries)
+if (process.env.PROTECTED_CREDS) {
+  for (const entry of process.env.PROTECTED_CREDS.split(/[\r\n,]+/)) {
+    const trimmed = entry.trim();
+    if (trimmed) addValidCred(trimmed);
+  }
+}
 
 function hasProtectedHeader(html) {
   if (!html) return false;
@@ -43,17 +66,20 @@ function stripProtectedHeader(html) {
 }
 
 function encryptProtectedHtml(plaintext) {
+  if (VALID_CREDS.length === 0) {
+    console.warn('[PROTECT] WARNING: No credentials configured (set PROTECTED_CREDS env var); protected pages cannot be unlocked.');
+  }
   const cek = crypto.randomBytes(32);
-  const payloadIv = crypto.randomBytes(12);
+  const payloadIv = crypto.randomBytes(IV_BYTES);
   const payloadCipher = crypto.createCipheriv('aes-256-gcm', cek, payloadIv);
   const ciphertext = Buffer.concat([payloadCipher.update(plaintext, 'utf8'), payloadCipher.final()]);
   const payloadTag = payloadCipher.getAuthTag();
   const payload = Buffer.concat([payloadIv, ciphertext, payloadTag]).toString('base64');
 
   const keys = VALID_CREDS.map((cred) => {
-    const salt = crypto.randomBytes(16);
-    const wrapIv = crypto.randomBytes(12);
-    const kek = crypto.pbkdf2Sync(cred, salt, 100000, 32, 'sha256');
+    const salt = crypto.randomBytes(SALT_BYTES);
+    const wrapIv = crypto.randomBytes(IV_BYTES);
+    const kek = crypto.pbkdf2Sync(formatCred(cred), salt, PBKDF2_ITERATIONS, 32, 'sha256');
     const wrapCipher = crypto.createCipheriv('aes-256-gcm', kek, wrapIv);
     const wrappedCek = Buffer.concat([wrapCipher.update(cek), wrapCipher.final()]);
     const wrapTag = wrapCipher.getAuthTag();
@@ -321,9 +347,10 @@ function wrapWith401Gate(rawHtml) {
       const preloadDoneImg = new Image();
       preloadDoneImg.src = '/login1.png';
 
-      // Clear 24h login session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+      // Clear auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
       window.addEventListener('keydown', function (e) {
         if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
+          try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
           try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
         }
       }, true);
@@ -354,13 +381,15 @@ function wrapWith401Gate(rawHtml) {
       }
 
       function clearSavedSession() {
+        try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
         try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
       }
 
       function saveSession(user, pass) {
         try {
-          localStorage.setItem(SESSION_KEY, JSON.stringify({
-            cred: btoa(unescape(encodeURIComponent(user + ':' + pass))),
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+            user,
+            pass,
             ts: Date.now()
           }));
         } catch (_) {}
@@ -368,20 +397,14 @@ function wrapWith401Gate(rawHtml) {
 
       function getSavedSession() {
         try {
-          const raw = localStorage.getItem(SESSION_KEY);
+          const raw = sessionStorage.getItem(SESSION_KEY);
           if (!raw) return null;
           const parsed = JSON.parse(raw);
-          if (!parsed || !parsed.cred || !parsed.ts || (Date.now() - Number(parsed.ts)) >= SESSION_TTL_MS) {
+          if (!parsed || typeof parsed.user !== 'string' || typeof parsed.pass !== 'string' || !parsed.ts || (Date.now() - Number(parsed.ts)) >= SESSION_TTL_MS) {
             clearSavedSession();
             return null;
           }
-          const decoded = decodeURIComponent(escape(atob(parsed.cred)));
-          const sep = decoded.indexOf(':');
-          if (sep === -1) {
-            clearSavedSession();
-            return null;
-          }
-          return { user: decoded.slice(0, sep), pass: decoded.slice(sep + 1) };
+          return { user: parsed.user, pass: parsed.pass };
         } catch (_) {
           clearSavedSession();
           return null;
@@ -401,7 +424,7 @@ function wrapWith401Gate(rawHtml) {
               '<h2 class="denied-sub">Unauthorized</h2>' +
               '<p class="denied-desc">You are not permitted to access this resource.</p>' +
               '<nav aria-label="Error navigation" class="denied-nav">' +
-                '<a href="https://notgreg.space">Return Home</a>' +
+                '<a href="/">Return Home</a>' +
                 '<button type="button" id="action-back">Go back</button>' +
               '</nav>' +
             '</main>' +
@@ -411,7 +434,7 @@ function wrapWith401Gate(rawHtml) {
         if (backBtn) {
           backBtn.addEventListener('click', () => {
             if (window.history.length > 1) window.history.back();
-            else window.location.href = 'https://notgreg.space';
+            else window.location.href = '/';
           });
         }
 
@@ -507,10 +530,16 @@ function wrapWith401Gate(rawHtml) {
           throw new Error('Invalid payload');
         }
 
+        const SALT_LEN = ${SALT_BYTES};
+        const IV_LEN = ${IV_BYTES};
+        const TAG_LEN = ${TAG_BYTES};
+        const MIN_KEY_LEN = SALT_LEN + IV_LEN + TAG_LEN;
+        const MIN_PAYLOAD_LEN = IV_LEN + TAG_LEN;
+
         const enc = new TextEncoder();
         const keyMaterial = await crypto.subtle.importKey(
           'raw',
-          enc.encode(user + ':' + pass),
+          enc.encode(user + '\\0' + pass),
           { name: 'PBKDF2' },
           false,
           ['deriveKey']
@@ -520,12 +549,12 @@ function wrapWith401Gate(rawHtml) {
         for (const wrappedB64 of envelope.keys) {
           try {
             const packedKey = b64ToBytes(wrappedB64);
-            if (packedKey.length < 44) continue;
-            const salt = packedKey.slice(0, 16);
-            const wrapIv = packedKey.slice(16, 28);
-            const wrappedData = packedKey.slice(28);
+            if (packedKey.length < MIN_KEY_LEN) continue;
+            const salt = packedKey.slice(0, SALT_LEN);
+            const wrapIv = packedKey.slice(SALT_LEN, SALT_LEN + IV_LEN);
+            const wrappedData = packedKey.slice(SALT_LEN + IV_LEN);
             const kek = await crypto.subtle.deriveKey(
-              { name: 'PBKDF2', salt: salt, iterations: 100000, hash: 'SHA-256' },
+              { name: 'PBKDF2', salt: salt, iterations: ${PBKDF2_ITERATIONS}, hash: 'SHA-256' },
               keyMaterial,
               { name: 'AES-GCM', length: 256 },
               false,
@@ -544,9 +573,9 @@ function wrapWith401Gate(rawHtml) {
         if (!cekBytes) throw new Error('Invalid credentials');
 
         const packedPayload = b64ToBytes(envelope.payload);
-        if (packedPayload.length < 28) throw new Error('Corrupted payload');
-        const payloadIv = packedPayload.slice(0, 12);
-        const payloadData = packedPayload.slice(12);
+        if (packedPayload.length < MIN_PAYLOAD_LEN) throw new Error('Corrupted payload');
+        const payloadIv = packedPayload.slice(0, IV_LEN);
+        const payloadData = packedPayload.slice(IV_LEN);
         const cekKey = await crypto.subtle.importKey(
           'raw',
           cekBytes,
