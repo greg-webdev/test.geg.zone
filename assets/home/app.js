@@ -1001,6 +1001,144 @@ if (colorTypeBtn) {
   });
 }
 
+// Bottom-left 20-line sliding section & launch sequence
+(function initIncariSection() {
+  const openBtn = document.getElementById('incari-open-btn');
+  const overlay = document.getElementById('incari-overlay');
+  const slicesEl = document.getElementById('incari-slices');
+  const statusEl = document.getElementById('incari-status');
+  const closeBtn = document.getElementById('incari-close-btn');
+
+  const step1Box = document.getElementById('incari-step1');
+  const step2Box = document.getElementById('incari-step2');
+  const s1Tag = document.getElementById('incari-s1-tag');
+  const s2Tag = document.getElementById('incari-s2-tag');
+  const open1Btn = document.getElementById('incari-open-1');
+  const ack1Btn = document.getElementById('incari-ack-1');
+  const open2Btn = document.getElementById('incari-open-2');
+  const ack2Btn = document.getElementById('incari-ack-2');
+
+  if (!openBtn || !overlay || !slicesEl || !closeBtn) return;
+
+  const SLICE_COUNT = 20;
+  const URL_1 = 'https://pc.notgreg.space:24454/';
+  const URL_2 = 'https://pc.notgreg.space:8081/';
+  const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust?p=g&n=g';
+  const slices = [];
+
+  for (let i = 0; i < SLICE_COUNT; i++) {
+    const s = document.createElement('div');
+    s.className = 'incari-slice';
+    slicesEl.appendChild(s);
+    slices.push(s);
+  }
+
+  let isOpen = false;
+  let tab1 = null;
+  let tab2 = null;
+  let openTimer = null;
+  let closeTimer = null;
+
+  function resetStepsState() {
+    statusEl.textContent = 'incari · accept both warnings';
+    step1Box.classList.remove('done', 'locked');
+    step2Box.classList.add('locked');
+    step2Box.classList.remove('done');
+    s1Tag.textContent = 'pending';
+    s2Tag.textContent = 'locked';
+    open1Btn.disabled = false;
+    ack1Btn.disabled = true;
+    open2Btn.disabled = true;
+    ack2Btn.disabled = true;
+    tab1 = null;
+    tab2 = null;
+  }
+
+  function openSection() {
+    if (isOpen) return;
+    isOpen = true;
+    clearTimeout(closeTimer);
+    resetStepsState();
+
+    for (let i = 0; i < SLICE_COUNT; i++) {
+      slices[i].style.transitionDelay = `${(SLICE_COUNT - 1 - i) * 32}ms`;
+    }
+
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+    void overlay.offsetWidth;
+    overlay.classList.add('open');
+
+    openTimer = setTimeout(() => {
+      if (!isOpen) return;
+      overlay.classList.add('ready');
+    }, SLICE_COUNT * 32 + 260);
+  }
+
+  function closeSection() {
+    if (!isOpen) return;
+    isOpen = false;
+    clearTimeout(openTimer);
+    overlay.classList.remove('ready');
+
+    for (let i = 0; i < SLICE_COUNT; i++) {
+      slices[i].style.transitionDelay = `${i * 22}ms`;
+    }
+    overlay.classList.remove('open');
+
+    closeTimer = setTimeout(() => {
+      if (isOpen) return;
+      overlay.classList.remove('active');
+      overlay.setAttribute('aria-hidden', 'true');
+    }, SLICE_COUNT * 22 + 540);
+  }
+
+  openBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSection();
+  });
+
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeSection();
+  });
+
+  open1Btn.addEventListener('click', () => {
+    tab1 = window.open(URL_1, '_blank');
+    s1Tag.textContent = 'opened — accept warning';
+    ack1Btn.disabled = false;
+  });
+
+  ack1Btn.addEventListener('click', () => {
+    try { if (tab1 && !tab1.closed) tab1.close(); } catch (_) {}
+    step1Box.classList.add('done');
+    s1Tag.textContent = 'accepted';
+    open1Btn.disabled = true;
+    ack1Btn.disabled = true;
+
+    step2Box.classList.remove('locked');
+    s2Tag.textContent = 'pending';
+    open2Btn.disabled = false;
+  });
+
+  open2Btn.addEventListener('click', () => {
+    tab2 = window.open(URL_2, '_blank');
+    s2Tag.textContent = 'opened — accept warning';
+    ack2Btn.disabled = false;
+  });
+
+  ack2Btn.addEventListener('click', () => {
+    try { if (tab2 && !tab2.closed) tab2.close(); } catch (_) {}
+    step2Box.classList.add('done');
+    s2Tag.textContent = 'accepted';
+    open2Btn.disabled = true;
+    ack2Btn.disabled = true;
+
+    statusEl.textContent = 'incari · launching minecraft...';
+    window.open(RUST_URL, '_blank');
+  });
+})();
+
 setInterval(updateHud, 500);
 
 let initialIdx = -1;
