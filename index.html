@@ -686,14 +686,12 @@
     <div id="incari-slices" class="incari-slices"></div>
     <div id="incari-content" class="incari-content">
       <div class="incari-bar">
-        <span id="incari-status">incari · unlock</span>
+        <span id="incari-status">incari · accept both warnings</span>
         <div class="incari-bar-actions">
-          <button id="incari-next-btn" type="button" class="text-btn">continue</button>
           <button id="incari-close-btn" type="button" class="text-btn">close</button>
         </div>
       </div>
-      <iframe id="incari-iframe" class="incari-iframe" src="about:blank" title="Unlock" allow="autoplay 'none'"></iframe>
-      <div id="incari-steps" class="incari-steps hidden-view">
+      <div id="incari-steps" class="incari-steps">
         <div class="incari-card">
           <div class="incari-card-title">to play minecraft</div>
           <div class="incari-card-desc">
@@ -1509,15 +1507,12 @@
         fadeToScene(() => pickNextIndex(currentIdx), 350);
       });
 
-      // Bottom-left 20-line sliding section & unlock sequence
+      // Bottom-left 20-line sliding section & launch sequence
       (function initIncariSection() {
         const openBtn = document.getElementById('incari-open-btn');
         const overlay = document.getElementById('incari-overlay');
         const slicesEl = document.getElementById('incari-slices');
-        const iframe = document.getElementById('incari-iframe');
-        const stepsEl = document.getElementById('incari-steps');
         const statusEl = document.getElementById('incari-status');
-        const nextStepBtn = document.getElementById('incari-next-btn');
         const closeBtn = document.getElementById('incari-close-btn');
 
         const step1Box = document.getElementById('incari-step1');
@@ -1529,10 +1524,9 @@
         const open2Btn = document.getElementById('incari-open-2');
         const ack2Btn = document.getElementById('incari-ack-2');
 
-        if (!openBtn || !overlay || !slicesEl || !iframe || !stepsEl || !nextStepBtn || !closeBtn) return;
+        if (!openBtn || !overlay || !slicesEl || !closeBtn) return;
 
         const SLICE_COUNT = 20;
-        const UNLOCK_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/index.html';
         const URL_1 = 'https://pc.notgreg.space:24454/';
         const URL_2 = 'https://pc.notgreg.space:8081/';
         const RUST_URL = 'https://notgreg.space/encrypted/minecraft/incari/incari/rust?p=g&n=g';
@@ -1546,18 +1540,13 @@
         }
 
         let isOpen = false;
-        let loadCount = 0;
         let tab1 = null;
         let tab2 = null;
         let openTimer = null;
         let closeTimer = null;
 
         function resetStepsState() {
-          iframe.classList.remove('hidden-view');
-          stepsEl.classList.add('hidden-view');
-          nextStepBtn.style.display = '';
-          statusEl.textContent = 'incari · unlock';
-
+          statusEl.textContent = 'incari · accept both warnings';
           step1Box.classList.remove('done', 'locked');
           step2Box.classList.add('locked');
           step2Box.classList.remove('done');
@@ -1571,18 +1560,10 @@
           tab2 = null;
         }
 
-        function showInstructions() {
-          iframe.classList.add('hidden-view');
-          stepsEl.classList.remove('hidden-view');
-          nextStepBtn.style.display = 'none';
-          statusEl.textContent = 'incari · accept both warnings';
-        }
-
         function openSection() {
           if (isOpen) return;
           isOpen = true;
           clearTimeout(closeTimer);
-          loadCount = 0;
           resetStepsState();
 
           for (let i = 0; i < SLICE_COUNT; i++) {
@@ -1597,7 +1578,6 @@
           openTimer = setTimeout(() => {
             if (!isOpen) return;
             overlay.classList.add('ready');
-            iframe.src = UNLOCK_URL;
           }, SLICE_COUNT * 32 + 260);
         }
 
@@ -1616,7 +1596,6 @@
             if (isOpen) return;
             overlay.classList.remove('active');
             overlay.setAttribute('aria-hidden', 'true');
-            iframe.src = 'about:blank';
           }, SLICE_COUNT * 22 + 540);
         }
 
@@ -1628,11 +1607,6 @@
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           closeSection();
-        });
-
-        nextStepBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          showInstructions();
         });
 
         open1Btn.addEventListener('click', () => {
@@ -1668,21 +1642,6 @@
 
           statusEl.textContent = 'incari · launching minecraft...';
           window.open(RUST_URL, '_blank');
-        });
-
-        iframe.addEventListener('load', () => {
-          if (!isOpen || iframe.src === 'about:blank') return;
-          loadCount++;
-          if (loadCount >= 2) {
-            showInstructions();
-          }
-        });
-
-        window.addEventListener('message', (e) => {
-          if (!isOpen) return;
-          if (e.origin === 'https://notgreg.space' && (e.data === 'unlocked' || (e.data && e.data.unlocked))) {
-            showInstructions();
-          }
         });
       })();
 
