@@ -9,6 +9,6 @@
 - Run the test suite before finishing changes: `node --test tests/*.test.js`
 
 ## Build & deploy invariants
-- **Pipeline order**: generate sitemap and `aboutrepo` before running `scripts/inject-global.js`; inject the Global Runtime before encrypting Protected Pages; run dist cleanup last (it removes `scripts/`).
+- **Pipeline order**: generate sitemap and `aboutrepo` before running `scripts/site-build.js inject`; inject the Global Runtime before encrypting Protected Pages; run dist cleanup last (it removes `scripts/`).
 - **Protected Pages**: opt in with the `// protected-content` marker. Credentials come from `PROTECTED_CREDS` (never committed). Keep Protected Pages out of `sitemap.xml` and `sitemap.html`.
 - **Single-file tools**: standalone pages (`urler.html`, `color/`, `favicone/`, `404.html`) stay self-contained HTML with HTTPS-only `src=` assets and valid inline JS syntax.

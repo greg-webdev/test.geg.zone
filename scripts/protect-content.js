@@ -1,44 +1,56 @@
 const crypto = require('crypto');
 const path = require('path');
 
-const VALID_CREDS = [];
-
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const PBKDF2_ITERATIONS = 100000;
+const PROTECTED_PAYLOAD_MARKER = '__PROTECTED_PAYLOAD__';
 
 function formatCred({ user, pass }) {
   return `${user}\0${pass}`;
 }
 
-function addValidCred(user, pass) {
-  let pair;
-  if (pass !== undefined) {
-    pair = { user: String(user), pass: String(pass) };
-  } else {
-    const raw = String(user || '');
-    const sep = raw.indexOf(':');
-    if (sep === -1) {
-      throw new Error('Invalid credential format; expected addValidCred(user, pass) or "user:pass"');
-    }
-    pair = { user: raw.slice(0, sep), pass: raw.slice(sep + 1) };
+function normalizeCredEntry(entry) {
+  if (entry && typeof entry === 'object' && 'user' in entry && 'pass' in entry) {
+    const pair = { user: String(entry.user), pass: String(entry.pass) };
+    if (!pair.user) throw new Error('Invalid credential: username cannot be empty');
+    return pair;
   }
+  const raw = String(entry || '');
+  const sep = raw.indexOf(':');
+  if (sep === -1) {
+    throw new Error('Invalid credential format; expected "user:pass" or { user, pass }');
+  }
+  const pair = { user: raw.slice(0, sep), pass: raw.slice(sep + 1) };
   if (!pair.user) {
     throw new Error('Invalid credential: username cannot be empty');
   }
-  if (!VALID_CREDS.some((c) => c.user === pair.user && c.pass === pair.pass)) {
-    VALID_CREDS.push(pair);
-  }
-  return VALID_CREDS;
+  return pair;
 }
 
-// Load credentials from PROTECTED_CREDS env var (comma or newline separated "user:pass" entries)
-if (process.env.PROTECTED_CREDS) {
-  for (const entry of process.env.PROTECTED_CREDS.split(/[\r\n,]+/)) {
-    const trimmed = entry.trim();
-    if (trimmed) addValidCred(trimmed);
+/**
+ * Parse credentials from a comma/newline-delimited string or an array of entries.
+ * @param {string | Array<string | { user: string, pass: string }> | undefined | null} input
+ * @returns {Array<{ user: string, pass: string }>}
+ */
+function parseCredentials(input) {
+  if (!input) return [];
+  const rawEntries = Array.isArray(input)
+    ? input
+    : String(input)
+        .split(/[\r\n,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const creds = [];
+  for (const entry of rawEntries) {
+    const pair = normalizeCredEntry(entry);
+    if (!creds.some((c) => c.user === pair.user && c.pass === pair.pass)) {
+      creds.push(pair);
+    }
   }
+  return creds;
 }
 
 function hasProtectedHeader(html) {
@@ -58,6 +70,10 @@ function isProtectedContent(html, filePath, rootDir) {
   return hasProtectedHeader(html) || isInEncryptedDir(filePath, rootDir);
 }
 
+function isAlreadyProtected(html) {
+  return Boolean(html && html.includes(PROTECTED_PAYLOAD_MARKER));
+}
+
 function stripProtectedHeader(html) {
   const clean = html.replace(/^\uFEFF/, '');
   if (!hasProtectedHeader(clean)) return clean;
@@ -65,9 +81,95 @@ function stripProtectedHeader(html) {
   return idx === -1 ? '' : clean.slice(idx).replace(/^\r?\n/, '');
 }
 
-function encryptProtectedHtml(plaintext) {
-  if (VALID_CREDS.length === 0) {
-    throw new Error('Cannot encrypt protected content: no credentials configured (set PROTECTED_CREDS env var)');
+async function decryptPayloadEnvelope(encodedPayload, user, pass, subtle) {
+  const b64ToBytes = (b64) => {
+    const bin = atob(String(b64).replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  };
+
+  const envelope = JSON.parse(new TextDecoder().decode(b64ToBytes(encodedPayload)));
+  if (!envelope || !Array.isArray(envelope.keys) || !envelope.payload) {
+    throw new Error('Invalid payload');
+  }
+
+  const SALT_LEN = 16;
+  const IV_LEN = 12;
+  const TAG_LEN = 16;
+  const PBKDF2_ITERS = 100000;
+  const MIN_KEY_LEN = SALT_LEN + IV_LEN + TAG_LEN;
+  const MIN_PAYLOAD_LEN = IV_LEN + TAG_LEN;
+
+  const enc = new TextEncoder();
+  const keyMaterial = await subtle.importKey(
+    'raw',
+    enc.encode(user + '\0' + pass),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveKey']
+  );
+
+  let cekBytes = null;
+  for (const wrappedB64 of envelope.keys) {
+    try {
+      const packedKey = b64ToBytes(wrappedB64);
+      if (packedKey.length < MIN_KEY_LEN) continue;
+      const salt = packedKey.slice(0, SALT_LEN);
+      const wrapIv = packedKey.slice(SALT_LEN, SALT_LEN + IV_LEN);
+      const wrappedData = packedKey.slice(SALT_LEN + IV_LEN);
+      const kek = await subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+      );
+      const unwrapped = await subtle.decrypt(
+        { name: 'AES-GCM', iv: wrapIv, tagLength: 128 },
+        kek,
+        wrappedData
+      );
+      cekBytes = new Uint8Array(unwrapped);
+      break;
+    } catch (_) {}
+  }
+
+  if (!cekBytes) throw new Error('Invalid credentials');
+
+  const packedPayload = b64ToBytes(envelope.payload);
+  if (packedPayload.length < MIN_PAYLOAD_LEN) throw new Error('Corrupted payload');
+  const payloadIv = packedPayload.slice(0, IV_LEN);
+  const payloadData = packedPayload.slice(IV_LEN);
+  const cekKey = await subtle.importKey(
+    'raw',
+    cekBytes,
+    { name: 'AES-GCM' },
+    false,
+    ['decrypt']
+  );
+  const plainBuf = await subtle.decrypt(
+    { name: 'AES-GCM', iv: payloadIv, tagLength: 128 },
+    cekKey,
+    payloadData
+  );
+  return new TextDecoder().decode(plainBuf);
+}
+
+async function decryptProtectedGate(wrappedHtml, user, pass) {
+  const match = String(wrappedHtml).match(
+    /<script id="__PROTECTED_PAYLOAD__"[^>]*>([\s\S]*?)<\/script>/
+  );
+  if (!match) {
+    throw new Error('Wrapped HTML does not include __PROTECTED_PAYLOAD__');
+  }
+  return decryptPayloadEnvelope(match[1].trim(), user, pass, crypto.webcrypto.subtle);
+}
+
+function encryptProtectedHtml(plaintext, credentials) {
+  const creds = parseCredentials(credentials);
+  if (creds.length === 0) {
+    throw new Error('Cannot encrypt protected content: no credentials configured');
   }
   const cek = crypto.randomBytes(32);
   const payloadIv = crypto.randomBytes(IV_BYTES);
@@ -76,7 +178,7 @@ function encryptProtectedHtml(plaintext) {
   const payloadTag = payloadCipher.getAuthTag();
   const payload = Buffer.concat([payloadIv, ciphertext, payloadTag]).toString('base64');
 
-  const keys = VALID_CREDS.map((cred) => {
+  const keys = creds.map((cred) => {
     const salt = crypto.randomBytes(SALT_BYTES);
     const wrapIv = crypto.randomBytes(IV_BYTES);
     const kek = crypto.pbkdf2Sync(formatCred(cred), salt, PBKDF2_ITERATIONS, 32, 'sha256');
@@ -89,9 +191,9 @@ function encryptProtectedHtml(plaintext) {
   return Buffer.from(JSON.stringify({ keys, payload }), 'utf8').toString('base64');
 }
 
-function wrapWith401Gate(rawHtml) {
+function wrapWith401Gate(rawHtml, credentials) {
   const cleanHtml = stripProtectedHeader(rawHtml);
-  const encryptedBase64 = encryptProtectedHtml(cleanHtml);
+  const encryptedBase64 = encryptProtectedHtml(cleanHtml, credentials);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -516,79 +618,11 @@ function wrapWith401Gate(rawHtml) {
         animate();
       }
 
-      function b64ToBytes(b64) {
-        const bin = atob(b64.replace(/\\s+/g, ''));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return bytes;
-      }
+      ${decryptPayloadEnvelope.toString()}
 
       async function tryDecrypt(user, pass) {
         if (!payloadEl || !payloadEl.textContent) throw new Error('Missing payload');
-        const envelope = JSON.parse(new TextDecoder().decode(b64ToBytes(payloadEl.textContent)));
-        if (!envelope || !Array.isArray(envelope.keys) || !envelope.payload) {
-          throw new Error('Invalid payload');
-        }
-
-        const SALT_LEN = ${SALT_BYTES};
-        const IV_LEN = ${IV_BYTES};
-        const TAG_LEN = ${TAG_BYTES};
-        const MIN_KEY_LEN = SALT_LEN + IV_LEN + TAG_LEN;
-        const MIN_PAYLOAD_LEN = IV_LEN + TAG_LEN;
-
-        const enc = new TextEncoder();
-        const keyMaterial = await crypto.subtle.importKey(
-          'raw',
-          enc.encode(user + '\\0' + pass),
-          { name: 'PBKDF2' },
-          false,
-          ['deriveKey']
-        );
-
-        let cekBytes = null;
-        for (const wrappedB64 of envelope.keys) {
-          try {
-            const packedKey = b64ToBytes(wrappedB64);
-            if (packedKey.length < MIN_KEY_LEN) continue;
-            const salt = packedKey.slice(0, SALT_LEN);
-            const wrapIv = packedKey.slice(SALT_LEN, SALT_LEN + IV_LEN);
-            const wrappedData = packedKey.slice(SALT_LEN + IV_LEN);
-            const kek = await crypto.subtle.deriveKey(
-              { name: 'PBKDF2', salt: salt, iterations: ${PBKDF2_ITERATIONS}, hash: 'SHA-256' },
-              keyMaterial,
-              { name: 'AES-GCM', length: 256 },
-              false,
-              ['decrypt']
-            );
-            const unwrapped = await crypto.subtle.decrypt(
-              { name: 'AES-GCM', iv: wrapIv, tagLength: 128 },
-              kek,
-              wrappedData
-            );
-            cekBytes = new Uint8Array(unwrapped);
-            break;
-          } catch (_) {}
-        }
-
-        if (!cekBytes) throw new Error('Invalid credentials');
-
-        const packedPayload = b64ToBytes(envelope.payload);
-        if (packedPayload.length < MIN_PAYLOAD_LEN) throw new Error('Corrupted payload');
-        const payloadIv = packedPayload.slice(0, IV_LEN);
-        const payloadData = packedPayload.slice(IV_LEN);
-        const cekKey = await crypto.subtle.importKey(
-          'raw',
-          cekBytes,
-          { name: 'AES-GCM' },
-          false,
-          ['decrypt']
-        );
-        const plainBuf = await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: payloadIv, tagLength: 128 },
-          cekKey,
-          payloadData
-        );
-        return new TextDecoder().decode(plainBuf);
+        return decryptPayloadEnvelope(payloadEl.textContent, user, pass, crypto.subtle);
       }
 
       async function mountHtml(htmlString) {
@@ -748,8 +782,10 @@ function wrapWith401Gate(rawHtml) {
 }
 
 module.exports = {
-  VALID_CREDS,
-  addValidCred,
+  PROTECTED_PAYLOAD_MARKER,
+  parseCredentials,
   isProtectedContent,
-  wrapWith401Gate
+  isAlreadyProtected,
+  wrapWith401Gate,
+  decryptProtectedGate
 };

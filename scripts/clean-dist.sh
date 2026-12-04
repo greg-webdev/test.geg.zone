@@ -9,6 +9,10 @@ rm -rf \
   "$TARGET_DIR/.agents" \
   "$TARGET_DIR/scripts" \
   "$TARGET_DIR/tests" \
+  "$TARGET_DIR/docs" \
+  "$TARGET_DIR/AGENTS.md" \
+  "$TARGET_DIR/GLOSSARY.md" \
+  "$TARGET_DIR/mise.toml" \
   "$TARGET_DIR/mc2/incari/proxchat-server" \
   "$TARGET_DIR/skills-lock.json"
 

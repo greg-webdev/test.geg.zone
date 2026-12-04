@@ -3,32 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { walkHtmlFiles } = require('../scripts/lib/html-files');
+const { auditSite } = require('../scripts/site-build');
 
 const ROOT = path.resolve(__dirname, '..');
 
 test('all HTML pages have valid inline JS syntax and no insecure http:// src assets', () => {
-  const htmlFiles = walkHtmlFiles(ROOT);
-  assert.ok(htmlFiles.length > 0, 'expected HTML files in repo');
-
-  for (const file of htmlFiles) {
-    const rel = path.relative(ROOT, file);
-    const html = fs.readFileSync(file, 'utf8');
-
-    const insecure = [...html.matchAll(/src=["']http:\/\/(.*?)["']/gi)];
-    assert.equal(insecure.length, 0, `${rel} contains insecure http:// src`);
-
-    const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
-    scripts.forEach((m, idx) => {
-      try {
-        new vm.Script(m[1], { filename: `${rel}#script${idx}` });
-      } catch (err) {
-        if (!/Cannot use import statement/.test(err.message)) {
-          assert.fail(`Inline JS syntax error in ${rel}#script${idx}: ${err.message}`);
-        }
-      }
-    });
-  }
+  const result = auditSite({ rootDir: ROOT });
+  assert.ok(result.filesScanned > 0, 'expected HTML files in repo');
+  assert.deepEqual(
+    result.errors,
+    [],
+    result.errors.map((e) => e.message).join('\n')
+  );
 });
 
 test('404.html uses root-relative home link and no Tailwind Play CDN', () => {

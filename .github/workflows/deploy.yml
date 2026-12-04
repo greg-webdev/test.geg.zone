@@ -102,12 +102,7 @@ jobs:
           done < changed.txt
 
           # Inject globals into changed HTML files only
-          rm -rf delta/scripts
-          cp -r src/scripts delta/scripts
-          cd delta
-          node scripts/inject-global.js
-          rm -rf scripts
-          cd ..
+          node src/scripts/site-build.js inject --root delta
 
           # Merge processed changed files into live snapshot & strip dev files recursively
           cp -r delta/. live/
@@ -144,9 +139,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Generate Sitemap
-        env:
-          SITE_URL: https://notgreg.space
-        run: node scripts/generate-sitemap.js
+        run: node scripts/site-build.js sitemap
 
       - name: Save Sitemap Artifact
         uses: actions/upload-artifact@v4
@@ -170,26 +163,7 @@ jobs:
         run: node --test tests/*.test.js
 
       - name: Audit HTML Links & Insecure Assets
-        run: |
-          node -e '
-          const fs = require("fs");
-          const path = require("path");
-          const { walkHtmlFiles } = require("./scripts/lib/html-files");
-          const files = walkHtmlFiles(process.cwd());
-          let failed = false;
-          for (const file of files) {
-            const rel = path.relative(process.cwd(), file);
-            const raw = fs.readFileSync(file, "utf8");
-            const insecure = [...raw.matchAll(/src=["\x27]http:\/\/(.*?)["\x27]/g)];
-            if (insecure.length > 0) {
-              console.error(`[FAIL] Insecure HTTP asset in ${rel}`);
-              failed = true;
-            }
-            const links = [...raw.matchAll(/href=["\x27]([^"\x27#?]+)["\x27]/g)].map(m => m[1]);
-            console.log(`[PASS] ${rel} (${links.length} links scanned)`);
-          }
-          if (failed) process.exit(1);
-          '
+        run: node scripts/site-build.js audit
 
       - name: Calculate Payload Weights
         run: |
@@ -357,7 +331,7 @@ jobs:
         env:
           PROTECTED_CREDS: ${{ secrets.PROTECTED_CREDS }}
         run: |
-          node scripts/inject-global.js
+          node scripts/site-build.js inject --root .
           # Keeps encrypted/ folder and headered files intact while stripping backend/dev source recursively
           bash scripts/clean-dist.sh .
 
