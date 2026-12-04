@@ -24,16 +24,22 @@ for (const file of walkHtmlFiles(ROOT_DIR, { ignoreDirs: IGNORE_DIRS })) {
 
   let next = content;
   if (!next.includes('__NG_GLOBAL_LOADED__')) {
-    if (next.includes('</body>')) {
-      next = next.replace('</body>', siteGlobalTag + '</body>');
-    } else if (next.includes('</html>')) {
-      next = next.replace('</html>', siteGlobalTag + '</html>');
+    const bodyIdx = next.lastIndexOf('</body>');
+    const htmlIdx = next.lastIndexOf('</html>');
+    if (bodyIdx !== -1) {
+      next = next.slice(0, bodyIdx) + siteGlobalTag + next.slice(bodyIdx);
+    } else if (htmlIdx !== -1) {
+      next = next.slice(0, htmlIdx) + siteGlobalTag + next.slice(htmlIdx);
     } else {
       next += siteGlobalTag;
     }
   }
   if (needs401) {
-    next = wrapWith401Gate(next);
+    if (process.env.PROTECTED_CREDS && process.env.PROTECTED_CREDS.trim()) {
+      next = wrapWith401Gate(next);
+    } else {
+      console.warn(`[GLOBAL] Skipping 401 gate for ${path.relative(ROOT_DIR, file)}: PROTECTED_CREDS is not set`);
+    }
   }
   fs.writeFileSync(file, next, 'utf8');
   updated++;

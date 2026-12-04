@@ -110,6 +110,12 @@
 
             <span id="storage-stats" class="text-textmuted">0 files stored (0 KB)</span>
 
+            <input type="file" id="htsav-input" accept=".htsav" class="hidden">
+
+            <button onclick="document.getElementById('htsav-input').click()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 cursor-pointer">Load .htsav</button>
+
+            <button onclick="app.saveHtsav()" class="text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2.5 py-1 rounded transition-colors duration-150 cursor-pointer">Save .htsav</button>
+
             <button onclick="app.clearStorage()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 no-underline cursor-pointer">Clear All</button>
 
         </div>
@@ -442,6 +448,22 @@
 
                 });
 
+                const htsavInput = document.getElementById('htsav-input');
+
+                if (htsavInput) {
+
+                    htsavInput.addEventListener('change', (e) => {
+
+                        const file = e.target.files && e.target.files[0];
+
+                        if (file) this.loadHtsavFile(file);
+
+                        htsavInput.value = '';
+
+                    });
+
+                }
+
 
 
                 // Detect edits in editor
@@ -521,6 +543,14 @@
             // Read uploaded File and save into memory
 
             addFileObject(file, virtualPath) {
+
+                if (file.name.toLowerCase().endsWith('.htsav')) {
+
+                    this.loadHtsavFile(file);
+
+                    return;
+
+                }
 
                 const reader = new FileReader();
 
@@ -1393,6 +1423,290 @@
             }
 
 
+
+            async getHtsavCryptoKey() {
+
+                const rawKey = new Uint8Array([
+
+                    0x48, 0x54, 0x53, 0x41, 0x56, 0x9c, 0x31, 0xe7,
+
+                    0x7a, 0x14, 0xd8, 0x52, 0x0f, 0x8b, 0x63, 0xc9,
+
+                    0x2e, 0xa4, 0x55, 0x19, 0xf0, 0x6d, 0x82, 0x3b,
+
+                    0x71, 0xc4, 0x0a, 0x95, 0xe2, 0x47, 0x68, 0xbd
+
+                ]);
+
+                return window.crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+
+            }
+
+            xorStreamTransform(bytes, nonce) {
+
+                const out = new Uint8Array(bytes.length);
+
+                let s = 0x9e3779b9;
+
+                for (let i = 0; i < nonce.length; i++) {
+
+                    s = (Math.imul(s ^ nonce[i], 0x85ebca6b) >>> 0);
+
+                }
+
+                for (let i = 0; i < bytes.length; i++) {
+
+                    s ^= s << 13;
+
+                    s ^= s >>> 17;
+
+                    s ^= s << 5;
+
+                    out[i] = bytes[i] ^ ((s >>> ((i & 3) * 8)) & 0xff);
+
+                }
+
+                return out;
+
+            }
+
+            async encodeHtsavPayload(plainBytes) {
+
+                const nonce = new Uint8Array(12);
+
+                window.crypto.getRandomValues(nonce);
+
+                if (window.crypto && window.crypto.subtle) {
+
+                    const key = await this.getHtsavCryptoKey();
+
+                    const cipherBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plainBytes);
+
+                    const cipherBytes = new Uint8Array(cipherBuf);
+
+                    const out = new Uint8Array(8 + 12 + cipherBytes.length);
+
+                    out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x01, 0x00, 0x00], 0);
+
+                    out.set(nonce, 8);
+
+                    out.set(cipherBytes, 20);
+
+                    return out;
+
+                }
+
+                const obfuscated = this.xorStreamTransform(plainBytes, nonce);
+
+                const out = new Uint8Array(8 + 12 + obfuscated.length);
+
+                out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x02, 0x00, 0x00], 0);
+
+                out.set(nonce, 8);
+
+                out.set(obfuscated, 20);
+
+                return out;
+
+            }
+
+            async decodeHtsavPayload(buffer) {
+
+                const bytes = new Uint8Array(buffer);
+
+                if (bytes.length < 21) throw new Error('Invalid .htsav file');
+
+                const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+
+                if (magic !== 'HTSAV') throw new Error('Unrecognized .htsav header');
+
+                const version = bytes[5];
+
+                const nonce = bytes.slice(8, 20);
+
+                const body = bytes.slice(20);
+
+                if (version === 1) {
+
+                    if (!window.crypto || !window.crypto.subtle) {
+
+                        throw new Error('AES-GCM requires a secure (HTTPS) context to open this .htsav file.');
+
+                    }
+
+                    const key = await this.getHtsavCryptoKey();
+
+                    const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, body);
+
+                    return new Uint8Array(plainBuf);
+
+                }
+
+                if (version === 2) {
+
+                    return this.xorStreamTransform(body, nonce);
+
+                }
+
+                throw new Error('Unsupported .htsav version');
+
+            }
+
+            async saveHtsav() {
+
+                if (this.files.size === 0) {
+
+                    this.showModal('No files to save. Upload or create at least one file first.');
+
+                    return;
+
+                }
+
+                if (this.selectedFilename && !document.getElementById('btn-save').classList.contains('hidden')) {
+
+                    this.saveCurrentFile();
+
+                }
+
+                try {
+
+                    const entries = [];
+
+                    for (const rec of this.files.values()) {
+
+                        entries.push({
+
+                            name: rec.name,
+
+                            type: rec.type,
+
+                            size: rec.size,
+
+                            isText: rec.isText,
+
+                            content: rec.content,
+
+                            lastModified: rec.lastModified
+
+                        });
+
+                    }
+
+                    const jsonStr = JSON.stringify({ v: 1, files: entries });
+
+                    const plainBytes = new TextEncoder().encode(jsonStr);
+
+                    const packed = await this.encodeHtsavPayload(plainBytes);
+
+                    const blob = new Blob([packed], { type: 'application/octet-stream' });
+
+                    const url = URL.createObjectURL(blob);
+
+                    const a = document.createElement('a');
+
+                    a.href = url;
+
+                    a.download = `vfsdrive-${new Date().toISOString().slice(0, 10)}.htsav`;
+
+                    document.body.appendChild(a);
+
+                    a.click();
+
+                    document.body.removeChild(a);
+
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                } catch (err) {
+
+                    this.showModal('Failed to save .htsav archive: ' + (err && err.message ? err.message : 'Unknown error'));
+
+                }
+
+            }
+
+            async loadHtsavFile(file) {
+
+                try {
+
+                    const buffer = await file.arrayBuffer();
+
+                    const plainBytes = await this.decodeHtsavPayload(buffer);
+
+                    const parsed = JSON.parse(new TextDecoder().decode(plainBytes));
+
+                    if (!parsed || !Array.isArray(parsed.files)) {
+
+                        throw new Error('Corrupted .htsav payload');
+
+                    }
+
+                    let restored = 0;
+
+                    for (const item of parsed.files) {
+
+                        if (!item || typeof item.name !== 'string') continue;
+
+                        if (this.files.has(item.name)) {
+
+                            URL.revokeObjectURL(this.files.get(item.name).blobUrl);
+
+                        }
+
+                        let blob;
+
+                        if (item.isText) {
+
+                            blob = new Blob([item.content], { type: item.type || 'text/plain' });
+
+                        } else {
+
+                            const res = await fetch(item.content);
+
+                            blob = await res.blob();
+
+                        }
+
+                        this.files.set(item.name, {
+
+                            name: item.name,
+
+                            size: typeof item.size === 'number' ? item.size : blob.size,
+
+                            type: item.type || this.inferMimeType(item.name),
+
+                            content: item.content,
+
+                            isText: Boolean(item.isText),
+
+                            blobUrl: URL.createObjectURL(blob),
+
+                            lastModified: item.lastModified || Date.now()
+
+                        });
+
+                        restored++;
+
+                    }
+
+                    this.renderFileList();
+
+                    this.updateStats();
+
+                    if (!this.selectedFilename && restored > 0) {
+
+                        const firstKey = this.files.keys().next().value;
+
+                        if (firstKey) this.selectFile(firstKey);
+
+                    }
+
+                } catch (err) {
+
+                    this.showModal('Could not open .htsav file: ' + (err && err.message ? err.message : 'Invalid format'));
+
+                }
+
+            }
 
             clearStorage() {
 
