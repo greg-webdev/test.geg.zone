@@ -88,13 +88,40 @@ function escapeMarkup(str) {
 }
 
 function renderSitemapHtml(rootTree) {
+  const CHEVRON_SVG = '<svg class="fs-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  const FOLDER_SVG = '<svg class="fs-folder-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
+  const FILE_SVG = '<svg class="fs-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
+
   function renderTree(node) {
     let output = '';
     for (const dir of Object.keys(node._dirs).sort()) {
-      output += `        <details class="tree-dir" open>\n          <summary class="folder">${escapeMarkup(dir)}/</summary>\n          <div class="nested">\n${renderTree(node._dirs[dir])}          </div>\n        </details>\n`;
+      const sub = node._dirs[dir];
+      const hasChildren = Object.keys(sub._dirs).length > 0 || sub._files.length > 0;
+      const dirIndex = sub._files.find((f) => f.name === 'index');
+      const folderLabel = dirIndex
+        ? `<a class="fs-link fs-folder-link" href="${escapeMarkup(dirIndex.url)}">${escapeMarkup(dir)}/</a>`
+        : `<button type="button" class="fs-folder-btn">${escapeMarkup(dir)}/</button>`;
+
+      output += `        <li class="fs-item fs-open" data-fs-dir>\n`;
+      output += `          <span class="fs-row">\n`;
+      if (hasChildren) {
+        output += `            <button type="button" class="fs-toggle" aria-label="Toggle ${escapeMarkup(dir)}" aria-expanded="true">${CHEVRON_SVG}</button>\n`;
+      }
+      output += `            ${FOLDER_SVG.replace('class="fs-folder-icon"', `class="fs-folder-icon${hasChildren ? '' : ' fs-indent'}"`)}\n`;
+      output += `            ${folderLabel}\n`;
+      output += `          </span>\n`;
+      if (hasChildren) {
+        output += `          <div class="fs-children-wrap">\n            <ul class="fs-children">\n${renderTree(sub)}            </ul>\n          </div>\n`;
+      }
+      output += `        </li>\n`;
     }
     for (const file of node._files.sort((a, b) => a.name.localeCompare(b.name))) {
-      output += `        <div class="file"><a href="${escapeMarkup(file.url)}">${escapeMarkup(file.name)}</a></div>\n`;
+      output += `        <li class="fs-item">\n`;
+      output += `          <a class="fs-row fs-file-link" href="${escapeMarkup(file.url)}">\n`;
+      output += `            ${FILE_SVG}\n`;
+      output += `            <span>${escapeMarkup(file.name)}</span>\n`;
+      output += `          </a>\n`;
+      output += `        </li>\n`;
     }
     return output;
   }
@@ -109,37 +136,56 @@ function renderSitemapHtml(rootTree) {
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { height: 100%; overflow-y: auto; scroll-behavior: smooth; }
-    body { min-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0; padding: 40px 24px; background: #000; color: #777; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 1.8; }
+    body { min-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0; padding: 40px 24px; background: #000; color: #777; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; line-height: 1.7; }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #262626; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #404040; }
-    .wrap { max-width: 440px; margin: 0 auto; }
+    .wrap { max-width: 460px; margin: 0 auto; }
     .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
     .title { color: #fff; font-weight: 600; letter-spacing: 0.05em; margin: 0; }
     .tree-ctrls { display: flex; gap: 8px; font-size: 11px; }
     .tree-ctrls button { background: #111; border: 1px solid #262626; color: #888; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-family: inherit; font-size: 11px; transition: all 0.15s ease; }
     .tree-ctrls button:hover { color: #fff; border-color: #555; background: #1a1a1a; }
-    details { margin: 2px 0; }
-    summary { cursor: pointer; color: #aaa; list-style: none; user-select: none; display: flex; align-items: center; }
-    summary::-webkit-details-marker { display: none; }
-    summary:hover { color: #fff; }
-    .folder::before { content: "+ "; color: #555; font-weight: bold; }
-    details[open] > summary.folder::before { content: "- "; color: #555; font-weight: bold; }
-    .nested { padding-left: 18px; border-left: 1px solid #1a1a1a; margin-left: 5px; }
-    .file a { color: #888; text-decoration: none; display: inline-block; }
-    .file a:hover { color: #fff; }
+
+    .fs-tree, .fs-children { list-style: none; margin: 0; padding: 0; }
+    .fs-children { padding-left: 22px; border-left: 1px solid #1a1a1a; margin-left: 7px; }
+    .fs-item { margin: 1px 0; }
+    .fs-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px; border-radius: 4px; color: #999; text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease; }
+    .fs-row:hover { background-color: rgba(255, 255, 255, 0.04); color: #fff; }
+    .fs-toggle { display: inline-flex; align-items: center; justify-content: center; background: none; border: none; padding: 4px; margin: -4px; color: #666; cursor: pointer; }
+    .fs-toggle:hover { color: #fff; }
+    .fs-chevron { width: 15px; height: 15px; transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+    .fs-item.fs-open > .fs-row .fs-chevron { transform: rotate(90deg); }
+    .fs-folder-icon { width: 17px; height: 17px; flex-shrink: 0; color: #0ea5e9; }
+    .fs-file-icon { width: 16px; height: 16px; flex-shrink: 0; margin-left: 21px; color: #666; transition: color 0.15s ease; }
+    .fs-file-link:hover .fs-file-icon { color: #ccc; }
+    .fs-indent { margin-left: 21px; }
+    .fs-link, .fs-folder-btn { color: inherit; text-decoration: none; font: inherit; background: none; border: none; padding: 0; cursor: pointer; text-align: left; }
+    .fs-link:hover, .fs-folder-btn:hover { color: #fff; }
+
+    .fs-children-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .fs-item.fs-open > .fs-children-wrap {
+      grid-template-rows: 1fr;
+    }
+    .fs-children-wrap > .fs-children {
+      overflow: hidden;
+    }
+
     .meta { margin-top: 32px; border-top: 1px solid #1a1a1a; padding-top: 12px; font-size: 12px; }
     .meta a { color: #444; text-decoration: none; }
     .meta a:hover { color: #888; }
     @media (max-width: 768px), (pointer: coarse) {
-      body { padding: 24px 18px; font-size: 15px; line-height: 2.1; }
+      body { padding: 24px 18px; font-size: 15px; line-height: 2.0; }
       .wrap { max-width: 100%; }
       .title-row { margin-bottom: 16px; }
       .title { font-size: 17px; }
-      summary { padding: 6px 0; min-height: 38px; }
-      .file a { padding: 6px 0; min-height: 38px; display: flex; align-items: center; }
-      .nested { padding-left: 14px; margin-left: 4px; border-left: 1px solid #222; }
+      .fs-row { min-height: 38px; padding: 6px; }
+      .fs-children { padding-left: 16px; margin-left: 6px; }
       .meta { margin-top: 28px; padding-top: 14px; font-size: 13px; }
       .meta a { display: inline-block; padding: 6px 0; }
     }
@@ -154,24 +200,47 @@ function renderSitemapHtml(rootTree) {
         <button type="button" id="collapse-all">collapse</button>
       </div>
     </div>
-${treeHtml}
+    <ul class="fs-tree">
+${treeHtml}    </ul>
     <div class="meta">
       <a href="/sitemap/sitemap.xml">xml</a>
     </div>
   </div>
   <script>
     (function() {
-      const isMobile = window.innerWidth <= 768;
-      if (isMobile) {
-        document.querySelectorAll(".tree-dir").forEach(function(dir, idx) {
-          if (idx > 0) dir.removeAttribute("open");
+      function setOpen(item, open) {
+        item.classList.toggle("fs-open", open);
+        const btn = item.querySelector(":scope > .fs-row > .fs-toggle");
+        if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+
+      document.querySelectorAll("[data-fs-dir]").forEach(function(item) {
+        const toggleBtn = item.querySelector(":scope > .fs-row > .fs-toggle");
+        const folderBtn = item.querySelector(":scope > .fs-row > .fs-folder-btn");
+        if (toggleBtn) {
+          toggleBtn.addEventListener("click", function(e) {
+            e.stopPropagation();
+            setOpen(item, !item.classList.contains("fs-open"));
+          });
+        }
+        if (folderBtn) {
+          folderBtn.addEventListener("click", function() {
+            setOpen(item, !item.classList.contains("fs-open"));
+          });
+        }
+      });
+
+      if (window.innerWidth <= 768) {
+        document.querySelectorAll("[data-fs-dir]").forEach(function(dir, idx) {
+          if (idx > 0) setOpen(dir, false);
         });
       }
+
       document.getElementById("expand-all")?.addEventListener("click", function() {
-        document.querySelectorAll(".tree-dir").forEach(function(d) { d.setAttribute("open", ""); });
+        document.querySelectorAll("[data-fs-dir]").forEach(function(d) { setOpen(d, true); });
       });
       document.getElementById("collapse-all")?.addEventListener("click", function() {
-        document.querySelectorAll(".tree-dir").forEach(function(d) { d.removeAttribute("open"); });
+        document.querySelectorAll("[data-fs-dir]").forEach(function(d) { setOpen(d, false); });
       });
     })();
   </script>

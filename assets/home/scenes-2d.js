@@ -415,7 +415,7 @@ export function create2DScenes({ bind2DCanvas, chainResize, setRaf, pointer, pul
     let stars = [];
 
     function seedStars() {
-      stars = Array.from({ length: 240 }, () => ({
+      stars = Array.from({ length: 1200 }, () => ({
         x: (Math.random() - 0.5) * state.width * 1.8,
         y: (Math.random() - 0.5) * state.height * 1.8,
         z: Math.random() * 1200 + 50,
