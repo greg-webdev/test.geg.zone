@@ -75,6 +75,8 @@ jobs:
       - name: Patch Live Snapshot with Changed Files
         id: check_live
         if: steps.diff.outputs.has_changes == 'true'
+        env:
+          PROTECTED_CREDS: ${{ secrets.PROTECTED_CREDS }}
         run: |
           # If gh-pages doesn't exist yet, fall back to Stage 2 full build
           if [ ! -d "live" ] || [ -z "$(ls -A live 2>/dev/null)" ]; then
@@ -102,7 +104,7 @@ jobs:
           # Inject globals into changed HTML files only
           cp -r src/scripts delta/scripts
           cd delta
-          PROTECTED_CREDS="${{ secrets.PROTECTED_CREDS }}" node scripts/inject-global.js
+          node scripts/inject-global.js
           rm -rf scripts
           cd ..
 
@@ -162,6 +164,11 @@ jobs:
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
+
+      - name: Run Automated Tests
+        run: |
+          node --test tests/*.test.js
+          python3 -m unittest discover -s tests -v
 
       - name: Audit HTML Links & Insecure Assets
         run: |

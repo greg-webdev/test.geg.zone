@@ -9,6 +9,7 @@ const DEFAULT_IGNORE_DIRS = new Set([
   '.site-dist',
   'node_modules',
   'scripts',
+  'tests',
   'dist',
   'build'
 ]);

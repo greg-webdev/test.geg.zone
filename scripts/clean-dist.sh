@@ -8,6 +8,7 @@ rm -rf \
   "$TARGET_DIR/.github" \
   "$TARGET_DIR/.agents" \
   "$TARGET_DIR/scripts" \
+  "$TARGET_DIR/tests" \
   "$TARGET_DIR/mc2/incari/proxchat-server" \
   "$TARGET_DIR/skills-lock.json"
 

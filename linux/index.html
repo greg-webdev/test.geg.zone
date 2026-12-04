@@ -1059,8 +1059,8 @@
         return true;
       }
 
-      function resolveParentTarget(rawPath) {
-        const path = resolvePath(rawPath);
+      function resolveParentTarget(pathOrStr) {
+        const path = Array.isArray(pathOrStr) ? pathOrStr : resolvePath(pathOrStr);
         if (path.length === 0) {
           return { path, parent: null, name: '', existing: getNodeAtPath(path), error: 'ROOT' };
         }
@@ -1327,7 +1327,7 @@
               printLine(`cp: cannot copy a directory, '${args[0]}', into itself`, 'line-err');
               break;
             }
-            const dstTarget = resolveParentTarget('/' + finalDstPath.join('/'));
+            const dstTarget = resolveParentTarget(finalDstPath);
             if (dstTarget.error) {
               printLine(`cp: cannot create '${args[1]}': No such directory`, 'line-err');
             } else {
@@ -1368,7 +1368,7 @@
               printLine(`mv: cannot move '${args[0]}' to a subdirectory of itself`, 'line-err');
               break;
             }
-            const dstTarget = resolveParentTarget('/' + finalDstPath.join('/'));
+            const dstTarget = resolveParentTarget(finalDstPath);
             if (dstTarget.error) {
               printLine(`mv: cannot move to '${args[1]}': No such directory`, 'line-err');
             } else {
@@ -1782,6 +1782,17 @@
         nanoGutterEl.scrollTop = nanoTextareaEl.scrollTop;
       });
 
+      const NANO_CTRL_KEYS = {
+        o: 'save',
+        x: 'exit',
+        k: 'cut',
+        u: 'uncut',
+        w: 'search',
+        c: 'pos',
+        y: 'top',
+        v: 'bottom'
+      };
+
       nanoTextareaEl.addEventListener('keydown', (e) => {
         if (state !== 'NANO') return;
 
@@ -1797,17 +1808,6 @@
           updateNanoGutter();
           return;
         }
-
-        const NANO_CTRL_KEYS = {
-          o: 'save',
-          x: 'exit',
-          k: 'cut',
-          u: 'uncut',
-          w: 'search',
-          c: 'pos',
-          y: 'top',
-          v: 'bottom'
-        };
 
         if (e.ctrlKey && !e.altKey && !e.metaKey) {
           const action = NANO_CTRL_KEYS[e.key.toLowerCase()];

@@ -67,7 +67,7 @@ function stripProtectedHeader(html) {
 
 function encryptProtectedHtml(plaintext) {
   if (VALID_CREDS.length === 0) {
-    console.warn('[PROTECT] WARNING: No credentials configured (set PROTECTED_CREDS env var); protected pages cannot be unlocked.');
+    throw new Error('Cannot encrypt protected content: no credentials configured (set PROTECTED_CREDS env var)');
   }
   const cek = crypto.randomBytes(32);
   const payloadIv = crypto.randomBytes(IV_BYTES);

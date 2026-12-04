@@ -116,25 +116,26 @@
   };
 
   const unpack = async (packed, password) => {
-    if (!packed) return null;
+    if (!packed) return { status: 'corrupt', bytes: null };
     const prefix = packed[0];
     let raw = fromBase64Url(packed.slice(1));
-    if (!raw) return null;
+    if (!raw) return { status: 'corrupt', bytes: null };
     if (prefix === 'Z' || prefix === 'R') {
-      if (!password) return 'NEED_PW';
+      if (!password) return { status: 'need_pw', bytes: null };
       raw = await unlockBytes(raw, password);
-      if (!raw) return 'BAD_PW';
+      if (!raw) return { status: 'bad_pw', bytes: null };
     }
     if (prefix === 'z' || prefix === 'Z') {
       try {
-        return new Uint8Array(
+        const bytes = new Uint8Array(
           await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
         );
+        return { status: 'ok', bytes };
       } catch {
-        return null;
+        return { status: 'corrupt', bytes: null };
       }
     }
-    return raw;
+    return { status: 'ok', bytes: raw };
   };
 
   const copyText = async (str) => {
@@ -151,10 +152,11 @@
     }
   };
 
-  const normalizeUrl = (str) => {
-    const trimmed = str.trim();
-    if (/^(javascript|vbscript):/i.test(trimmed)) return 'about:blank';
-    return /^(https?:\/\/|data:|blob:|mailto:|tel:)/i.test(trimmed) ? trimmed : 'https://' + trimmed;
+  const normalizeUrl = (str, { allowData = false } = {}) => {
+    const cleaned = String(str || '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+    if (/^(javascript|vbscript):/i.test(cleaned)) return 'about:blank';
+    if (/^data:/i.test(cleaned)) return allowData ? cleaned : 'about:blank';
+    return /^(https?:\/\/|blob:|mailto:|tel:)/i.test(cleaned) ? cleaned : 'https://' + cleaned;
   };
 
   const triggerDownload = (blob, filename) => {
@@ -352,11 +354,14 @@
     };
     document.getElementById('run-btn').onclick = () => { location.href = previewEl.textContent; };
     document.getElementById('save-btn').onclick = async () => {
-      const key = (slugInput.value.trim() || slugInput.placeholder).replace(/[^a-zA-Z0-9_-]/g, '');
-      const local = JSON.parse(localStorage.getItem('r_db') || '{}');
+      const sanitized = slugInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      const key = sanitized || slugInput.placeholder.replace(/[^a-zA-Z0-9_-]/g, '');
+      if (!key) return;
+      let local = {};
+      try { local = JSON.parse(localStorage.getItem('r_db') || '{}'); } catch {}
       local[key] = previewEl.textContent;
       db[key] = previewEl.textContent;
-      localStorage.setItem('r_db', JSON.stringify(local));
+      try { localStorage.setItem('r_db', JSON.stringify(local)); } catch {}
       const shortUrl = `${baseUrl}?s=${key}`;
       previewEl.textContent = shortUrl;
       urlSizeEl.textContent = shortUrl.length;
@@ -380,14 +385,14 @@
   let bytes = null;
 
   if (shouldUnpack) {
-    bytes = await unpack(text, '');
-    while (bytes === 'NEED_PW' || bytes === 'BAD_PW') {
+    let result = await unpack(text, '');
+    while (result.status === 'need_pw' || result.status === 'bad_pw') {
       const pw = await new Promise((resolve) => {
         appEl.replaceChildren(renderHeader(`LOCKED (${mode.toUpperCase()})`));
         const panel = document.createElement('div');
         panel.className = 'panel';
         panel.innerHTML = `<div class="group"><label id="pw-lbl"></label><div class="row"><input type="password" id="dpw" autofocus><button id="ub">unlock</button></div></div>`;
-        panel.querySelector('#pw-lbl').textContent = bytes === 'BAD_PW'
+        panel.querySelector('#pw-lbl').textContent = result.status === 'bad_pw'
           ? 'Wrong password — try again'
           : 'Enter password to decrypt (PBKDF2-SHA-512)';
         appEl.appendChild(panel);
@@ -397,9 +402,10 @@
         inp.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
       });
       if (pw === null) return;
-      bytes = await unpack(text, pw);
+      result = await unpack(text, pw);
     }
-    if (!bytes) { showMessage('Corrupted payload.'); return; }
+    if (result.status !== 'ok' || !result.bytes) { showMessage('Corrupted payload.'); return; }
+    bytes = result.bytes;
     if (shaSignature && (await shaSlug(bytes)) !== shaSignature) {
       showMessage('SHA-512 integrity check failed.');
       return;
@@ -422,7 +428,7 @@
     frame.src = normalizeUrl(decodedText);
     document.body.replaceChildren(frame);
   } else if (mode === 'image') {
-    const src = bytes ? URL.createObjectURL(new Blob([bytes], { type: mimeType || 'image/webp' })) : normalizeUrl(decodedText);
+    const src = bytes ? URL.createObjectURL(new Blob([bytes], { type: mimeType || 'image/webp' })) : normalizeUrl(decodedText, { allowData: true });
     appEl.replaceChildren(renderHeader('IMAGE'));
     const img = document.createElement('img');
     img.src = src;
