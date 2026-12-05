@@ -111,7 +111,7 @@ export function createSceneRunner({ getCanvas, setCanvas, pointer, pulses, getPa
 
   function runWebGLShader(fragmentSource, fallbackFn) {
     const canvas = getCanvas();
-    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true }) || canvas.getContext('experimental-webgl', { preserveDrawingBuffer: true });
     if (!gl) {
       if (fallbackFn) fallbackFn();
       return;

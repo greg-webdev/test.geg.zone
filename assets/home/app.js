@@ -1178,139 +1178,245 @@ if (colorTypeBtn) {
   });
 })();
 
-// Liquid Glass (Snell's-law squircle bezel displacement + chromatic dispersion + specular rim)
+// Liquid Glass (real-time WebGL optical refraction, chromatic aberration, fluid lens & specular rim)
 let glassEnabled = true;
-let lastGlassSize = '';
 const glassToggleBtn = document.getElementById('glass-toggle');
-const lgFilterEl = document.getElementById('liquid-glass-filter');
-const lgDispImg = document.getElementById('lg-disp-img');
-const lgSpecImg = document.getElementById('lg-spec-img');
+const lgCanvas = document.getElementById('lg-glass-canvas');
+const bgMainCanvas = document.getElementById('c');
+
+let lgGl = null;
+let lgProgram = null;
+let lgTex = null;
+let lgCropCanvas = null;
+let lgCropCtx = null;
+let lgUniforms = null;
+let lgRaf = 0;
+let lgMouse = { x: 0.3, y: 0.2, tx: 0.3, ty: 0.2, energy: 0 };
+
+function initLiquidGlassWebGL() {
+  if (!lgCanvas || !bgMainCanvas || lgGl) return Boolean(lgGl);
+  const gl = lgCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: false }) ||
+             lgCanvas.getContext('experimental-webgl', { alpha: true, premultipliedAlpha: false });
+  if (!gl) return false;
+
+  const vsSrc = `
+    attribute vec2 a_pos;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      v_uv.y = 1.0 - v_uv.y;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }
+  `;
+  const fsSrc = `
+    precision mediump float;
+    uniform sampler2D u_bg;
+    uniform vec2 u_res;
+    uniform vec2 u_mouse;
+    uniform float u_time;
+    uniform float u_energy;
+    uniform float u_light;
+    varying vec2 v_uv;
+
+    float sdRoundRect(vec2 p, vec2 b, float r) {
+      vec2 q = abs(p) - b + r;
+      return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    }
+
+    vec3 sampleFrosted(vec2 uv, float spread) {
+      vec2 px = spread / u_res;
+      vec3 c = texture2D(u_bg, clamp(uv, 0.002, 0.998)).rgb * 0.24;
+      c += texture2D(u_bg, clamp(uv + vec2( px.x,  0.0), 0.002, 0.998)).rgb * 0.12;
+      c += texture2D(u_bg, clamp(uv + vec2(-px.x,  0.0), 0.002, 0.998)).rgb * 0.12;
+      c += texture2D(u_bg, clamp(uv + vec2( 0.0,  px.y), 0.002, 0.998)).rgb * 0.12;
+      c += texture2D(u_bg, clamp(uv + vec2( 0.0, -px.y), 0.002, 0.998)).rgb * 0.12;
+      c += texture2D(u_bg, clamp(uv + vec2( px.x,  px.y) * 0.7, 0.002, 0.998)).rgb * 0.07;
+      c += texture2D(u_bg, clamp(uv + vec2(-px.x,  px.y) * 0.7, 0.002, 0.998)).rgb * 0.07;
+      c += texture2D(u_bg, clamp(uv + vec2( px.x, -px.y) * 0.7, 0.002, 0.998)).rgb * 0.07;
+      c += texture2D(u_bg, clamp(uv + vec2(-px.x, -px.y) * 0.7, 0.002, 0.998)).rgb * 0.07;
+      return c;
+    }
+
+    void main() {
+      vec2 p = (v_uv - 0.5) * u_res;
+      vec2 halfSize = u_res * 0.5;
+      float radius = 18.0;
+      float dist = sdRoundRect(p, halfSize, radius);
+      if (dist > 0.0) discard;
+
+      float depth = -dist;
+      float bezel = 38.0;
+      float e = 2.0;
+      float dx = sdRoundRect(p + vec2(e, 0.0), halfSize, radius) - sdRoundRect(p - vec2(e, 0.0), halfSize, radius);
+      float dy = sdRoundRect(p + vec2(0.0, e), halfSize, radius) - sdRoundRect(p - vec2(0.0, e), halfSize, radius);
+      vec2 normal = normalize(vec2(dx, dy) + vec2(1e-5));
+
+      float b = clamp(1.0 - depth / bezel, 0.0, 1.0);
+      float squircleSlope = pow(b, 1.75);
+
+      // Viscous liquid pointer ripple
+      vec2 mDelta = (v_uv - u_mouse) * (u_res / min(u_res.x, u_res.y));
+      float mDist = length(mDelta);
+      float ripple = sin(mDist * 22.0 - u_time * 5.0) * exp(-mDist * 4.5) * (0.014 + 0.028 * u_energy);
+      vec2 mDir = mDist > 1e-4 ? mDelta / mDist : vec2(0.0);
+
+      // Subtle living liquid undulation + strong bezel Snell refraction
+      vec2 wave = vec2(sin(v_uv.y * 6.283 + u_time * 1.1), cos(v_uv.x * 6.283 - u_time * 0.9)) * 0.005;
+      vec2 refractOffset = -normal * (squircleSlope * 0.145) + mDir * ripple + wave;
+
+      float frost = mix(2.8, 0.9, squircleSlope);
+      float r = sampleFrosted(v_uv + refractOffset * 0.82, frost).r;
+      float g = sampleFrosted(v_uv + refractOffset * 1.00, frost).g;
+      float bl = sampleFrosted(v_uv + refractOffset * 1.18, frost).b;
+      vec3 col = vec3(r, g, bl);
+
+      // Saturate slightly like optical glass
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(luma), col, 1.45);
+
+      // Glass tint
+      vec3 tint = u_light > 0.5 ? vec3(0.95, 0.97, 1.0) : vec3(0.07, 0.08, 0.11);
+      float tintAmt = u_light > 0.5 ? 0.24 : 0.34;
+      col = mix(col, tint, tintAmt);
+
+      // Specular rim + cursor sheen
+      float rim = pow(clamp(1.0 - depth / 4.5, 0.0, 1.0), 1.6);
+      float lightDir = max(0.0, dot(-normal, normalize(vec2(-0.65, -0.75))));
+      float fresnel = pow(b, 2.6) * 0.28;
+      float sheen = exp(-mDist * 3.2) * (0.14 + 0.12 * u_energy);
+      col += vec3(1.0) * (rim * (0.18 + 0.55 * lightDir) + fresnel + sheen);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  const vs = compile(gl.VERTEX_SHADER, vsSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return false;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  lgCropCanvas = document.createElement('canvas');
+  lgCropCtx = lgCropCanvas.getContext('2d');
+  lgGl = gl;
+  lgProgram = prog;
+  lgTex = tex;
+  lgUniforms = {
+    bg: gl.getUniformLocation(prog, 'u_bg'),
+    res: gl.getUniformLocation(prog, 'u_res'),
+    mouse: gl.getUniformLocation(prog, 'u_mouse'),
+    time: gl.getUniformLocation(prog, 'u_time'),
+    energy: gl.getUniformLocation(prog, 'u_energy'),
+    light: gl.getUniformLocation(prog, 'u_light')
+  };
+  settingsPanel.classList.add('lg-webgl-active');
+  return true;
+}
+
+function renderLiquidGlassFrame(now) {
+  if (!glassEnabled || !settingsPanel.classList.contains('open')) {
+    lgRaf = 0;
+    return;
+  }
+  lgRaf = requestAnimationFrame(renderLiquidGlassFrame);
+  if (!initLiquidGlassWebGL()) return;
+
+  const rect = settingsPanel.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(rect.width * dpr);
+  const h = Math.round(rect.height * dpr);
+  if (lgCanvas.width !== w || lgCanvas.height !== h) {
+    lgCanvas.width = w;
+    lgCanvas.height = h;
+  }
+
+  const cropW = Math.max(64, Math.round(rect.width));
+  const cropH = Math.max(64, Math.round(rect.height));
+  if (lgCropCanvas.width !== cropW || lgCropCanvas.height !== cropH) {
+    lgCropCanvas.width = cropW;
+    lgCropCanvas.height = cropH;
+  }
+
+  const vw = window.innerWidth || rect.width;
+  const vh = window.innerHeight || rect.height;
+  const scaleX = bgMainCanvas.width / vw;
+  const scaleY = bgMainCanvas.height / vh;
+  const sx = Math.max(0, rect.left * scaleX);
+  const sy = Math.max(0, rect.top * scaleY);
+  const sw = Math.max(1, Math.min(bgMainCanvas.width - sx, rect.width * scaleX));
+  const sh = Math.max(1, Math.min(bgMainCanvas.height - sy, rect.height * scaleY));
+
+  lgCropCtx.clearRect(0, 0, cropW, cropH);
+  try {
+    lgCropCtx.drawImage(bgMainCanvas, sx, sy, sw, sh, 0, 0, cropW, cropH);
+  } catch (_) {}
+
+  lgMouse.x += (lgMouse.tx - lgMouse.x) * 0.14;
+  lgMouse.y += (lgMouse.ty - lgMouse.y) * 0.14;
+  lgMouse.energy *= 0.92;
+
+  const gl = lgGl;
+  gl.viewport(0, 0, w, h);
+  gl.useProgram(lgProgram);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, lgTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lgCropCanvas);
+  gl.uniform1i(lgUniforms.bg, 0);
+  gl.uniform2f(lgUniforms.res, rect.width, rect.height);
+  gl.uniform2f(lgUniforms.mouse, lgMouse.x, lgMouse.y);
+  gl.uniform1f(lgUniforms.time, now * 0.001);
+  gl.uniform1f(lgUniforms.energy, lgMouse.energy);
+  gl.uniform1f(lgUniforms.light, document.documentElement.classList.contains('light') ? 1.0 : 0.0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
 
 function updateLiquidGlassFilter() {
-  if (!glassEnabled || !lgFilterEl || !lgDispImg || !lgSpecImg) return;
-  const w = Math.max(160, Math.round(settingsPanel.offsetWidth || 268));
-  const h = Math.max(120, Math.round(settingsPanel.offsetHeight || 320));
-  const key = `${w}x${h}`;
-  if (key === lastGlassSize) return;
-  lastGlassSize = key;
-
-  lgFilterEl.setAttribute('width', String(w));
-  lgFilterEl.setAttribute('height', String(h));
-  lgDispImg.setAttribute('width', String(w));
-  lgDispImg.setAttribute('height', String(h));
-  lgSpecImg.setAttribute('width', String(w));
-  lgSpecImg.setAttribute('height', String(h));
-
-  const dispCanvas = document.createElement('canvas');
-  dispCanvas.width = w;
-  dispCanvas.height = h;
-  const dCtx = dispCanvas.getContext('2d');
-  const dImg = dCtx.createImageData(w, h);
-
-  const specCanvas = document.createElement('canvas');
-  specCanvas.width = w;
-  specCanvas.height = h;
-  const sCtx = specCanvas.getContext('2d');
-  const sImg = sCtx.createImageData(w, h);
-
-  const radius = 18;
-  const bezel = 34;
-  const halfW = w * 0.5;
-  const halfH = h * 0.5;
-  const innerW = halfW - radius;
-  const innerH = halfH - radius;
-  const nRatio = 1 / 1.5;
-
-  const vecX = new Float32Array(w * h);
-  const vecY = new Float32Array(w * h);
-  let maxMag = 1e-4;
-
-  for (let y = 0; y < h; y++) {
-    const py = y + 0.5 - halfH;
-    const ay = Math.abs(py) - innerH;
-    for (let x = 0; x < w; x++) {
-      const px = x + 0.5 - halfW;
-      const ax = Math.abs(px) - innerW;
-      const qx = Math.max(ax, 0);
-      const qy = Math.max(ay, 0);
-      const outLen = Math.hypot(qx, qy);
-      const dist = outLen + Math.min(Math.max(ax, ay), 0) - radius;
-
-      const pIdx = y * w + x;
-      const idx = pIdx * 4;
-      let specAlpha = 0;
-
-      if (dist <= 0) {
-        const depth = -dist;
-        let nx = 0;
-        let ny = 0;
-        if (outLen > 1e-4) {
-          nx = (px >= 0 ? 1 : -1) * (qx / outLen);
-          ny = (py >= 0 ? 1 : -1) * (qy / outLen);
-        } else if (ax > ay) {
-          nx = px >= 0 ? 1 : -1;
-        } else {
-          ny = py >= 0 ? 1 : -1;
-        }
-
-        if (depth < bezel) {
-          const u = depth / bezel;
-          const oneMinusU = 1 - u;
-          const sq = 1 - Math.pow(oneMinusU, 4);
-          const slope = Math.min(3.5, (4 * Math.pow(oneMinusU, 3)) / (4 * Math.pow(Math.max(sq, 1e-3), 0.75)));
-          const mag = (slope * (1 - nRatio)) / Math.sqrt(1 + slope * slope);
-          const vx = -nx * mag;
-          const vy = -ny * mag;
-          vecX[pIdx] = vx;
-          vecY[pIdx] = vy;
-          const m = Math.hypot(vx, vy);
-          if (m > maxMag) maxMag = m;
-        } else {
-          // Subtle interior liquid lens ripple
-          const vx = Math.sin((x / w) * Math.PI * 2) * 0.04;
-          const vy = Math.cos((y / h) * Math.PI * 2) * 0.04;
-          vecX[pIdx] = vx;
-          vecY[pIdx] = vy;
-        }
-
-        if (depth < 4.0) {
-          const rim = 1 - depth / 4.0;
-          const lightDot = Math.max(0, -(nx * 0.707 + ny * 0.707));
-          specAlpha = Math.round(rim * (0.20 + 0.62 * lightDot) * 255);
-        }
-      }
-
-      sImg.data[idx] = 255;
-      sImg.data[idx + 1] = 255;
-      sImg.data[idx + 2] = 255;
-      sImg.data[idx + 3] = specAlpha;
-    }
-  }
-
-  for (let i = 0; i < w * h; i++) {
-    const idx = i * 4;
-    const dx = vecX[i] / maxMag;
-    const dy = vecY[i] / maxMag;
-    dImg.data[idx] = Math.max(0, Math.min(255, Math.round(128 + dx * 127)));
-    dImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127)));
-    dImg.data[idx + 2] = 128;
-    dImg.data[idx + 3] = 255;
-  }
-
-  dCtx.putImageData(dImg, 0, 0);
-  sCtx.putImageData(sImg, 0, 0);
-  lgDispImg.setAttribute('href', dispCanvas.toDataURL('image/png'));
-  lgSpecImg.setAttribute('href', specCanvas.toDataURL('image/png'));
+  if (!glassEnabled || !settingsPanel.classList.contains('open')) return;
+  if (!lgRaf) lgRaf = requestAnimationFrame(renderLiquidGlassFrame);
 }
 
 settingsPanel.addEventListener('pointermove', (e) => {
   if (!glassEnabled) return;
   const rect = settingsPanel.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
-  const mx = ((e.clientX - rect.left) / rect.width) * 100;
-  const my = ((e.clientY - rect.top) / rect.height) * 100;
-  settingsPanel.style.setProperty('--lg-mx', `${mx.toFixed(1)}%`);
-  settingsPanel.style.setProperty('--lg-my', `${my.toFixed(1)}%`);
+  const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+  const distMove = Math.hypot(nx - lgMouse.tx, ny - lgMouse.ty);
+  lgMouse.tx = nx;
+  lgMouse.ty = ny;
+  lgMouse.energy = Math.min(1.5, lgMouse.energy + distMove * 4.5);
+  settingsPanel.style.setProperty('--lg-mx', `${(nx * 100).toFixed(1)}%`);
+  settingsPanel.style.setProperty('--lg-my', `${(ny * 100).toFixed(1)}%`);
 });
 
 if (glassToggleBtn) {
@@ -1320,8 +1426,10 @@ if (glassToggleBtn) {
     glassToggleBtn.classList.toggle('active', glassEnabled);
     glassToggleBtn.textContent = glassEnabled ? 'glass: on' : 'glass: off';
     if (glassEnabled) {
-      lastGlassSize = '';
       updateLiquidGlassFilter();
+    } else if (lgRaf) {
+      cancelAnimationFrame(lgRaf);
+      lgRaf = 0;
     }
   });
 }
