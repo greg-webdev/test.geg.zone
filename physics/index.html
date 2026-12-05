@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Physics — geg.zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141415; --panel: #19191b; --raised: #232325;
+      --line: rgba(237, 237, 237, 0.08); --line-strong: rgba(237, 237, 237, 0.16);
+      --text: #ededed; --sec: #a1a1a6; --muted: #85858b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; line-height: 1.5; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; display: flex; flex-direction: column; gap: 24px; }
+    @media (max-width: 640px) { .wrap { padding: 20px 16px 36px; } }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 16px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 24px; font-weight: 500; }
+    .sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .home { color: var(--sec); text-decoration: none; font-size: 13px; }
+    .home:hover { color: var(--text); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .tile {
+      display: flex; flex-direction: column; gap: 10px; padding: 16px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+      text-decoration: none; color: inherit; transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .tile:hover { background: var(--raised); border-color: var(--line-strong); transform: translateY(-2px); }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .name { font-size: 15px; font-weight: 500; }
+    .tag { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); }
+    .desc { margin: 0; font-size: 13px; color: var(--sec); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <h1>Physics</h1>
+        <p class="sub">Interactive 2D field, particle, and mechanics simulations</p>
+      </div>
+      <a class="home" href="/">← geg.zone</a>
+    </header>
+    <section class="grid" aria-label="Physics simulations">
+      <a class="tile" href="/dblpendulum/"><div class="top"><span class="name">Double pendulum</span><span class="tag">/dblpendulum</span></div><p class="desc">RK4 Lagrangian double pendulum with phase-space &amp; time-series graphs.</p></a>
+      <a class="tile" href="/stf/wave/"><div class="top"><span class="name">Wave tank</span><span class="tag">/stf/wave</span></div><p class="desc">2D shallow-water ripple tank with barriers, rain, and double-slit interference.</p></a>
+      <a class="tile" href="/stf/fluid/"><div class="top"><span class="name">Smoke &amp; fluid</span><span class="tag">/stf/fluid</span></div><p class="desc">2D Navier-Stokes velocity &amp; glowing dye simulator.</p></a>
+      <a class="tile" href="/stf/wind/"><div class="top"><span class="name">Wind tunnel</span><span class="tag">/stf/wind</span></div><p class="desc">2D airflow and vortex shedding around drawable obstacles.</p></a>
+      <a class="tile" href="/stf/heat/"><div class="top"><span class="name">Heat diffusion</span><span class="tag">/stf/heat</span></div><p class="desc">2D thermal conduction with heat sources, cold sinks, and insulators.</p></a>
+      <a class="tile" href="/stf/electric/"><div class="top"><span class="name">Electric field</span><span class="tag">/stf/electric</span></div><p class="desc">Equipotential contours and field vectors from + and − charges.</p></a>
+      <a class="tile" href="/stf/magnetic/"><div class="top"><span class="name">Magnetic filings</span><span class="tag">/stf/magnetic</span></div><p class="desc">900 iron filings aligning to a draggable dipole magnet.</p></a>
+      <a class="tile" href="/stf/chladni/"><div class="top"><span class="name">Chladni plate</span><span class="tag">/stf/chladni</span></div><p class="desc">Standing-wave nodal patterns with 3,600 vibrating sand grains.</p></a>
+      <a class="tile" href="/stf/sand/"><div class="top"><span class="name">Sand &amp; sparks</span><span class="tag">/stf/sand</span></div><p class="desc">Falling-sand cellular automata with water, fire, wood, powder, and acid.</p></a>
+      <a class="tile" href="/stf/cloth/"><div class="top"><span class="name">Cloth physics</span><span class="tag">/stf/cloth</span></div><p class="desc">Verlet tearable mesh with pull, cut, and wind.</p></a>
+      <a class="tile" href="/stf/orbit/"><div class="top"><span class="name">Orbital slingshot</span><span class="tag">/stf/orbit</span></div><p class="desc">N-body gravity sandbox — drag to launch planets.</p></a>
+      <a class="tile" href="/stf/gravitygrid/"><div class="top"><span class="name">Spacetime fabric</span><span class="tag">/stf/gravitygrid</span></div><p class="desc">2D gravity-well mesh warping around massive stars.</p></a>
+      <a class="tile" href="/stf/raycast/"><div class="top"><span class="name">2D Raycaster</span><span class="tag">/stf/raycast</span></div><p class="desc">360° real-time light and shadow casting.</p></a>
+      <a class="tile" href="/stf/pendulumwave/"><div class="top"><span class="name">Pendulum wave</span><span class="tag">/stf/pendulumwave</span></div><p class="desc">15 uncoupled phase pendulums creating traveling waves.</p></a>
+      <a class="tile" href="/stf/boids/"><div class="top"><span class="name">Boids flock</span><span class="tag">/stf/boids</span></div><p class="desc">Emergent flocking with cursor attract and scatter forces.</p></a>
+      <a class="tile" href="/physics/spring/"><div class="top"><span class="name">Coupled springs</span><span class="tag">/physics/spring</span></div><p class="desc">24-mass harmonic spring chain you can pluck and drag.</p></a>
+      <a class="tile" href="/physics/gas/"><div class="top"><span class="name">Ideal gas</span><span class="tag">/physics/gas</span></div><p class="desc">Elastic 2D hard-sphere collisions with temperature control.</p></a>
+      <a class="tile" href="/physics/brownian/"><div class="top"><span class="name">Brownian motion</span><span class="tag">/physics/brownian</span></div><p class="desc">Heavy particle random walk under molecular bombardment.</p></a>
+      <a class="tile" href="/physics/projectile/"><div class="top"><span class="name">Projectile lab</span><span class="tag">/physics/projectile</span></div><p class="desc">Compare trajectories with adjustable angle, speed, and air drag.</p></a>
+      <a class="tile" href="/physics/rope/"><div class="top"><span class="name">Verlet rope</span><span class="tag">/physics/rope</span></div><p class="desc">Heavy hanging chain you can grab and whip around.</p></a>
+      <a class="tile" href="/physics/orbit3body/"><div class="top"><span class="name">3-body problem</span><span class="tag">/physics/orbit3body</span></div><p class="desc">Figure-8 and chaotic 3-star gravitational orbits.</p></a>
+    </section>
+  </main>
+</body>
+</html>

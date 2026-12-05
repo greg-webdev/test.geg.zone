@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3-body problem — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden}
+    canvas{display:block}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>3-body problem</span><a href="/physics/">← physics</a></div><span class="readout">Figure-8 &amp; chaotic orbits</span></div>
+    <div class="stage"><canvas id="c" width="800" height="500"></canvas></div>
+    <div class="toolbar"><button id="b-fig8" type="button">Figure-8</button><button id="b-chaos" type="button">Chaotic</button></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      let bodies=[];
+      function setFig8(){
+        const s=120,v=1.3;
+        bodies=[
+          {x:400-0.97*s,y:250+0.243*s,vx:0.466*v,vy:0.432*v,col:'#4cc38a',tr:[]},
+          {x:400+0.97*s,y:250-0.243*s,vx:0.466*v,vy:0.432*v,col:'#60a5fa',tr:[]},
+          {x:400,y:250,vx:-0.932*v,vy:-0.864*v,col:'#e5484d',tr:[]}
+        ];
+      }
+      function setChaos(){
+        bodies=[
+          {x:320,y:220,vx:0.5,vy:-0.8,col:'#4cc38a',tr:[]},
+          {x:470,y:210,vx:-0.4,vy:0.7,col:'#60a5fa',tr:[]},
+          {x:410,y:340,vx:-0.1,vy:0.1,col:'#e5484d',tr:[]}
+        ];
+      }
+      function loop(){
+        for(let sub=0;sub<4;sub++){
+          for(let i=0;i<3;i++){
+            let ax=0,ay=0;
+            for(let j=0;j<3;j++)if(i!==j){
+              const dx=bodies[j].x-bodies[i].x,dy=bodies[j].y-bodies[i].y,d2=dx*dx+dy*dy+120,f=260/(d2*Math.sqrt(d2));
+              ax+=dx*f;ay+=dy*f;
+            }
+            bodies[i].vx+=ax*0.4;bodies[i].vy+=ay*0.4;
+          }
+          for(const b of bodies){b.x+=b.vx*0.4;b.y+=b.vy*0.4;}
+        }
+        ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,800,500);
+        for(const b of bodies){
+          b.tr.push([b.x,b.y]);if(b.tr.length>220)b.tr.shift();
+          ctx.strokeStyle=b.col+'77';ctx.lineWidth=1.5;ctx.beginPath();
+          b.tr.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+          ctx.fillStyle=b.col;ctx.beginPath();ctx.arc(b.x,b.y,7,0,Math.PI*2);ctx.fill();
+        }
+        requestAnimationFrame(loop);
+      }
+      document.getElementById('b-fig8').onclick=setFig8;
+      document.getElementById('b-chaos').onclick=setChaos;
+      setFig8();requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

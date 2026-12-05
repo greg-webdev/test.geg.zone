@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verlet rope — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;cursor:grab}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Verlet rope</span><a href="/physics/">← physics</a></div><span class="readout">Grab and whip the chain</span></div>
+    <div class="stage"><canvas id="c" width="800" height="500"></canvas></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      const N=28,LEN=13;let pts=Array.from({length:N},(_,i)=>({x:400+i*6,y:50+i*LEN,ox:400+i*6,oy:50+i*LEN})),drag=-1;
+      function loop(){
+        for(let i=1;i<N;i++){
+          if(i===drag)continue;
+          const p=pts[i],vx=(p.x-p.ox)*0.99,vy=(p.y-p.oy)*0.99;
+          p.ox=p.x;p.oy=p.y;p.x+=vx;p.y+=vy+0.35;
+        }
+        for(let k=0;k<8;k++)for(let i=0;i<N-1;i++){
+          const a=pts[i],b=pts[i+1],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,diff=(LEN-d)/d*0.5;
+          if(i!==0&&i!==drag){a.x-=dx*diff;a.y-=dy*diff;}
+          if(i+1!==drag){b.x+=dx*diff;b.y+=dy*diff;}
+        }
+        ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,800,500);
+        ctx.strokeStyle='#ededed';ctx.lineWidth=3;ctx.beginPath();
+        pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+        ctx.fillStyle='#4cc38a';ctx.beginPath();ctx.arc(pts[N-1].x,pts[N-1].y,8,0,Math.PI*2);ctx.fill();
+        requestAnimationFrame(loop);
+      }
+      function pt(e){const r=c.getBoundingClientRect();return{x:((e.clientX-r.left)/r.width)*800,y:((e.clientY-r.top)/r.height)*500};}
+      c.addEventListener('pointerdown',e=>{const m=pt(e);let best=-1,bd=36;pts.forEach((p,i)=>{if(i===0)return;const d=Math.hypot(p.x-m.x,p.y-m.y);if(d<bd){bd=d;best=i;}});drag=best;});
+      c.addEventListener('pointermove',e=>{if(drag>0){const m=pt(e);pts[drag].x=m.x;pts[drag].y=m.y;pts[drag].ox=m.x;pts[drag].oy=m.y;}});
+      addEventListener('pointerup',()=>drag=-1);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>
