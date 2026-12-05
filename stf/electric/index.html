@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Electric field — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;cursor:crosshair}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.active{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Electric field</span><a href="/stf/">← stuff</a></div><span class="readout">Equipotentials &amp; field vectors</span></div>
+    <div class="stage"><canvas id="c" width="240" height="150"></canvas></div>
+    <div class="toolbar">
+      <button id="b-pos" class="active" type="button">Add + charge</button>
+      <button id="b-neg" type="button">Add - charge</button>
+      <button id="b-clr" type="button">Reset</button>
+      <span class="hint">Click to place charges</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const W=240,H=150,c=document.getElementById('c'),ctx=c.getContext('2d');
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let charges=[{x:85,y:75,q:1},{x:155,y:75,q:-1}],sign=1;
+      function draw(){
+        for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+          let v=0;
+          for(const ch of charges){const d=Math.hypot(x-ch.x,y-ch.y)+1.5;v+=ch.q*22/d;}
+          const ring=Math.abs(Math.sin(v*2.2))<0.12?45:0;
+          const R=Math.min(255,Math.max(15,15+v*95+ring))|0;
+          const B=Math.min(255,Math.max(16,16-v*95+ring))|0;
+          const G=Math.min(255,15+ring)|0;
+          px[y*W+x]=(255<<24)|(B<<16)|(G<<8)|R;
+        }
+        ctx.putImageData(img,0,0);
+        for(let y=12;y<H;y+=18)for(let x=12;x<W;x+=18){
+          let ex=0,ey=0;
+          for(const ch of charges){const dx=x-ch.x,dy=y-ch.y,d2=dx*dx+dy*dy+12,d=Math.sqrt(d2);ex+=ch.q*dx/(d2*d);ey+=ch.q*dy/(d2*d);}
+          const m=Math.hypot(ex,ey)||1;ex=ex/m*6;ey=ey/m*6;
+          ctx.strokeStyle='rgba(237,237,237,0.45)';ctx.lineWidth=0.8;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+ex,y+ey);ctx.stroke();
+        }
+        for(const ch of charges){
+          ctx.fillStyle=ch.q>0?'#e5484d':'#60a5fa';
+          ctx.beginPath();ctx.arc(ch.x,ch.y,5,0,Math.PI*2);ctx.fill();
+        }
+      }
+      c.addEventListener('pointerdown',e=>{
+        const r=c.getBoundingClientRect();
+        charges.push({x:((e.clientX-r.left)/r.width)*W,y:((e.clientY-r.top)/r.height)*H,q:sign});
+        draw();
+      });
+      document.getElementById('b-pos').onclick=()=>{sign=1;document.getElementById('b-pos').classList.add('active');document.getElementById('b-neg').classList.remove('active');};
+      document.getElementById('b-neg').onclick=()=>{sign=-1;document.getElementById('b-neg').classList.add('active');document.getElementById('b-pos').classList.remove('active');};
+      document.getElementById('b-clr').onclick=()=>{charges=[{x:85,y:75,q:1},{x:155,y:75,q:-1}];draw();};
+      draw();
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

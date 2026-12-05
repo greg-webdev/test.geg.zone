@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heat diffusion — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;image-rendering:pixelated;cursor:crosshair}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.active{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Heat diffusion</span><a href="/stf/">← stuff</a></div><span class="readout">2D thermal conduction</span></div>
+    <div class="stage"><canvas id="c" width="200" height="125"></canvas></div>
+    <div class="toolbar">
+      <button id="b-hot" class="active" type="button">Hot (+)</button>
+      <button id="b-cold" type="button">Cold (-)</button>
+      <button id="b-wall" type="button">Insulator</button>
+      <button id="b-clr" type="button">Clear</button>
+      <span class="hint">Paint heat sources, cold sinks, and walls</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const W=200,H=125,c=document.getElementById('c'),ctx=c.getContext('2d',{alpha:false});
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let temp=new Float32Array(W*H),next=new Float32Array(W*H),wall=new Uint8Array(W*H),tool='hot',down=false;
+      for(let y=45;y<80;y++)for(let x=50;x<70;x++)temp[y*W+x]=1.0;
+      for(let y=45;y<80;y++)for(let x=130;x<150;x++)temp[y*W+x]=-1.0;
+
+      function paint(e){
+        const r=c.getBoundingClientRect();
+        const cx=Math.floor(((e.clientX-r.left)/r.width)*W),cy=Math.floor(((e.clientY-r.top)/r.height)*H);
+        for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+          if(dx*dx+dy*dy>18)continue;
+          const x=cx+dx,y=cy+dy;if(x<1||x>=W-1||y<1||y>=H-1)continue;
+          const i=y*W+x;
+          if(tool==='wall')wall[i]=1;
+          else{wall[i]=0;temp[i]=tool==='hot'?1.0:-1.0;}
+        }
+      }
+      function loop(){
+        for(let s=0;s<3;s++){
+          for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+            const i=y*W+x;if(wall[i]){next[i]=0;continue;}
+            let sum=0,cnt=0;
+            if(!wall[i-1]){sum+=temp[i-1];cnt++;}
+            if(!wall[i+1]){sum+=temp[i+1];cnt++;}
+            if(!wall[i-W]){sum+=temp[i-W];cnt++;}
+            if(!wall[i+W]){sum+=temp[i+W];cnt++;}
+            next[i]=temp[i]+0.22*(cnt?sum/cnt-temp[i]:0);
+          }
+          [temp,next]=[next,temp];
+        }
+        for(let i=0;i<W*H;i++){
+          if(wall[i]){px[i]=(255<<24)|(70<<16)|(66<<8)|64;continue;}
+          const t=Math.max(-1,Math.min(1,temp[i]));
+          const R=t>0?Math.round(25+t*230):Math.round(25+(1+t)*10);
+          const G=Math.round(22+Math.abs(t)*95);
+          const B=t<0?Math.round(25+(-t)*230):Math.round(25+(1-t)*15);
+          px[i]=(255<<24)|(B<<16)|(G<<8)|R;
+        }
+        ctx.putImageData(img,0,0);requestAnimationFrame(loop);
+      }
+      c.addEventListener('pointerdown',e=>{down=true;c.setPointerCapture(e.pointerId);paint(e);});
+      c.addEventListener('pointermove',e=>{if(down)paint(e);});
+      addEventListener('pointerup',()=>down=false);
+      const btns=[['b-hot','hot'],['b-cold','cold'],['b-wall','wall']];
+      btns.forEach(([id,t])=>document.getElementById(id).onclick=()=>{tool=t;btns.forEach(([bid])=>document.getElementById(bid).classList.toggle('active',bid===id));});
+      document.getElementById('b-clr').onclick=()=>{temp.fill(0);wall.fill(0);};
+      requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>
