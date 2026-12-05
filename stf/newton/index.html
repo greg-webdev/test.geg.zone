@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Newton fractal — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px;position:relative;touch-action:none}
+    canvas{width:100%;height:100%;display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--sec)}
+    
+    .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Newton fractal</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">z^3 - 1 root basins</span></div>
+    <div class="stage"><canvas id="c" width="240" height="150"></canvas></div>
+  </div></div>
+  <script>
+    const c=document.getElementById('c'),ctx=c.getContext('2d'),img=ctx.createImageData(240,150),px=new Uint32Array(img.data.buffer);
+    const COLS=[(255<<24)|(138<<16)|(195<<8)|76,(255<<24)|(250<<16)|(165<<8)|96,(255<<24)|(77<<16)|(72<<8)|229];
+    const ROOTS=[[1,0],[-0.5,0.866025],[-0.5,-0.866025]];
+    for(let y=0;y<150;y++)for(let x=0;x<240;x++){
+      let zr=(x/240-0.5)*3.2,zi=(y/150-0.5)*2.0;
+      for(let it=0;it<24;it++){
+        const r2=zr*zr,i2=zi*zi,den=3*((r2-i2)*(r2-i2)+4*r2*i2)+1e-6;
+        const zr2=zr*zr-zi*zi,zi2=2*zr*zi,zr3=zr2*zr-zi2*zi,zi3=zr2*zi+zi2*zr;
+        const numR=zr3-1,numI=zi3,dR=3*zr2,dI=3*zi2,dd=dR*dR+dI*dI+1e-6;
+        zr-=(numR*dR+numI*dI)/dd;zi-=(numI*dR-numR*dI)/dd;
+      }
+      let best=0,bd=1e9;ROOTS.forEach(([rx,ry],k)=>{const d=(zr-rx)*(zr-rx)+(zi-ry)*(zi-ry);if(d<bd){bd=d;best=k;}});
+      px[y*240+x]=COLS[best];
+    }
+    ctx.putImageData(img,0,0);</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

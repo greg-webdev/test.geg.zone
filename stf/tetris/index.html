@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Block stack — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px;position:relative;touch-action:none}
+    canvas{width:100%;height:100%;display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--sec)}
+    
+    .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Block stack</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">Arrow keys to move & rotate</span></div>
+    <div class="stage"><canvas id="c" width="300" height="400"></canvas></div>
+  </div></div>
+  <script>
+    const c=document.getElementById('c'),ctx=c.getContext('2d'),m=document.getElementById('meta');
+    const W=10,H=20,S=20,SHAPES=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[1,0,0],[1,1,1]],[[0,0,1],[1,1,1]]];
+    let board=Array.from({length:H},()=>Array(W).fill(0)),cur=null,score=0;
+    function spawn(){const s=SHAPES[Math.floor(Math.random()*SHAPES.length)];cur={x:3,y:0,s};if(hit(0,0,s)){board=Array.from({length:H},()=>Array(W).fill(0));score=0;}}
+    function hit(dx,dy,s){for(let y=0;y<s.length;y++)for(let x=0;x<s[y].length;x++)if(s[y][x]){const nx=cur.x+x+dx,ny=cur.y+y+dy;if(nx<0||nx>=W||ny>=H||(ny>=0&&board[ny][nx]))return true;}return false;}
+    function merge(){for(let y=0;y<cur.s.length;y++)for(let x=0;x<cur.s[y].length;x++)if(cur.s[y][x]&&cur.y+y>=0)board[cur.y+y][cur.x+x]=1;
+      for(let y=H-1;y>=0;y--)if(board[y].every(Boolean)){board.splice(y,1);board.unshift(Array(W).fill(0));score+=10;y++;}
+      m.textContent='score '+score;spawn();}
+    function rot(s){return s[0].map((_,i)=>s.map(r=>r[i]).reverse());}
+    addEventListener('keydown',e=>{
+      if(!cur)return;
+      if(e.key==='ArrowLeft'&&!hit(-1,0,cur.s))cur.x--;
+      else if(e.key==='ArrowRight'&&!hit(1,0,cur.s))cur.x++;
+      else if(e.key==='ArrowDown'&&!hit(0,1,cur.s))cur.y++;
+      else if(e.key==='ArrowUp'){const r=rot(cur.s);if(!hit(0,0,r))cur.s=r;}
+    });
+    spawn();
+    setInterval(()=>{if(!hit(0,1,cur.s))cur.y++;else merge();},380);
+    (function draw(){
+      ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,300,400);
+      ctx.fillStyle='#232325';ctx.fillRect(200,0,100,400);
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(board[y][x]){ctx.fillStyle='#ededed';ctx.fillRect(x*S+1,y*S+1,S-2,S-2);}
+      if(cur)for(let y=0;y<cur.s.length;y++)for(let x=0;x<cur.s[y].length;x++)if(cur.s[y][x]){ctx.fillStyle='#4cc38a';ctx.fillRect((cur.x+x)*S+1,(cur.y+y)*S+1,S-2,S-2);}
+      requestAnimationFrame(draw);
+    })();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

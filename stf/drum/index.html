@@ -17,6 +17,7 @@
     .pad{aspect-ratio:1/1;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--text);display:flex;flex-direction:column;justify-content:space-between;padding:12px;cursor:pointer;font-size:13px;font-weight:500;text-align:left;transition:transform 0.08s ease,background-color 0.08s ease}
     .pad.hit{background:#4cc38a;color:#141415;transform:scale(0.96)}
     .pad kbd{font-family:monospace;font-size:11px;opacity:.65}
+  .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
   </style>
 </head>
 <body>
@@ -65,5 +66,6 @@
       addEventListener('keydown',e=>{const p=PADS.find(x=>x.k===e.key);if(p&&!e.repeat)hit(p);});
     })();
   </script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
 </body>
 </html>
