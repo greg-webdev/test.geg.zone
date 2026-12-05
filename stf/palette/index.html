@@ -21,6 +21,11 @@
     
     .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
   html,body{height:100%;overflow:hidden}.app{max-width:none;width:100vw;height:100vh;padding:0;margin:0}.card{width:100%;height:100%;border-radius:0;border:none;display:flex;flex-direction:column}.stage,.board,.keys,.pads,.grid-wrap,.body{flex:1;min-height:0;aspect-ratio:auto!important;max-height:none!important}
+  
+.stage{display:flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+.body,.pads{align-content:center!important;justify-content:center!important}
+.pads{max-width:560px;margin:auto;width:100%}
+
   </style>
 </head>
 <body>
@@ -33,5 +38,6 @@
     function gen(){b.innerHTML='';const base=Math.floor(Math.random()*360);for(let i=0;i<5;i++){const d=document.createElement('div');d.style.cssText='border-radius:8px;background:hsl('+((base+i*28)%360)+',65%,55%)';b.appendChild(d);}}
     document.getElementById('go').onclick=gen;gen();</script>
   <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
 </body>
 </html>

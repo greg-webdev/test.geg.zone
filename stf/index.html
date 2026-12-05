@@ -188,7 +188,10 @@
 <div class="shell">
     <aside class="left-pane">
         <div class="topbar">
-            <h1>Stuff (67)</h1>
+            <div style="display:flex;align-items:center;gap:10px">
+                <h1 id="hub-count">Stuff</h1>
+                <button id="btn-rand" type="button" style="height:26px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised);color:var(--text);border:1px solid var(--line);cursor:pointer">Random</button>
+            </div>
             <a href="/">← geg.zone</a>
       </div>
     <div class="arc-stage">
@@ -280,13 +283,15 @@
             { slug: 'gradient', title: 'Gradient lab', cat: 'Tools', desc: 'Live CSS gradient generator' }
         ];
 
-        const CATS = ['All', 'Games', 'Physics', 'Math', 'Visuals', 'Audio', 'Tools'];
+        const CATS = ['Featured', 'Games', 'Physics', 'Visuals', 'Math', 'Audio', 'Utilities'];
+        const BORING = new Set(['rps','coin','dice','stopwatch','pomodoro','tuner','metronome','palette','gradient','clicker','snow','rain','doublewell']);
         const catArc = document.getElementById('cat-arc');
         const itemArc = document.getElementById('item-arc');
         const pvTitle = document.getElementById('pv-title');
         const pvDesc = document.getElementById('pv-desc');
         const pvLaunch = document.getElementById('pv-launch');
         const pvFrame = document.getElementById('pv-frame');
+        const hubCount = document.getElementById('hub-count');
 
         let catIdx = 0;
         let itemIdx = 0;
@@ -320,7 +325,10 @@
         function rebuildItems() {
             itemArc.innerHTML = '';
             const cat = CATS[catIdx];
-            filtered = cat === 'All' ? ITEMS.slice() : ITEMS.filter((it) => it.cat === cat);
+            if (cat === 'Featured') filtered = ITEMS.filter((it) => !BORING.has(it.slug));
+            else if (cat === 'Utilities') filtered = ITEMS.filter((it) => BORING.has(it.slug) || it.cat === 'Tools');
+            else filtered = ITEMS.filter((it) => it.cat === cat && !BORING.has(it.slug));
+            if (hubCount) hubCount.textContent = `Stuff (${filtered.length})`;
             itemIdx = 0;
             itemEls = filtered.map((it, i) => {
                 const el = document.createElement('div');
@@ -396,6 +404,13 @@
             else if (e.key === 'ArrowRight') { e.preventDefault(); selectCategory(catIdx + 1); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); itemIdx = Math.max(0, itemIdx - 1); renderItemArc(); updatePreview(); }
             else if (e.key === 'ArrowDown') { e.preventDefault(); itemIdx = Math.min(filtered.length - 1, itemIdx + 1); renderItemArc(); updatePreview(); }
+        });
+
+        document.getElementById('btn-rand').addEventListener('click', () => {
+            if (!filtered.length) return;
+            itemIdx = Math.floor(Math.random() * filtered.length);
+            renderItemArc();
+            updatePreview();
         });
 
                 renderCatArc();

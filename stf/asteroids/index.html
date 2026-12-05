@@ -6,40 +6,70 @@
   <title>Asteroids — geg.zone</title>
   <style>
     :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
-    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
-    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
     .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
     .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
-    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px;position:relative;touch-action:none}
-    canvas{width:100%;height:100%;display:block}
-    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
-    button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
-    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
     .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--sec)}
-    
-    .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
-  html,body{height:100%;overflow:hidden}.app{max-width:none;width:100vw;height:100vh;padding:0;margin:0}.card{width:100%;height:100%;border-radius:0;border:none;display:flex;flex-direction:column}.stage,.board,.keys,.pads,.grid-wrap,.body{flex:1;min-height:0;aspect-ratio:auto!important;max-height:none!important}
+    .stage,.body{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .card:fullscreen{width:100vw;height:100vh}
   </style>
 </head>
 <body>
   <div class="app"><div class="card">
-    <div class="topbar"><div class="title"><span>Asteroids</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">Arrow keys + Space to shoot</span></div>
-    <div class="stage"><canvas id="c" width="640" height="400"></canvas></div>
+    <div class="topbar"><div class="title"><span>Asteroids</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">Arrows + Space to shoot</span></div>
+    <div class="stage"><canvas id="c" width="800" height="500"></canvas></div>
   </div></div>
   <script>
-    const c=document.getElementById('c'),ctx=c.getContext('2d');
-    let x=320,y=200,a=0,vx=0,vy=0,keys={},rocks=Array.from({length:8},()=>({x:Math.random()*640,y:Math.random()*400,vx:(Math.random()-0.5)*2,vy:(Math.random()-0.5)*2,r:18}));
-    addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
-    (function loop(){
-      if(keys.ArrowLeft)a-=0.07;if(keys.ArrowRight)a+=0.07;if(keys.ArrowUp){vx+=Math.cos(a)*0.15;vy+=Math.sin(a)*0.15;}
-      vx*=0.99;vy*=0.99;x=(x+vx+640)%640;y=(y+vy+400)%400;
-      ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,640,400);ctx.strokeStyle='#ededed';ctx.lineWidth=1.5;
-      for(const r of rocks){r.x=(r.x+r.vx+640)%640;r.y=(r.y+r.vy+400)%400;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.stroke();}
-      ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,6);ctx.lineTo(-7,-6);ctx.closePath();ctx.stroke();ctx.restore();
-      requestAnimationFrame(loop);
-    })();</script>
-  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+      const c=document.getElementById('c'),ctx=c.getContext('2d'),m=document.getElementById('meta');
+      let x=400,y=250,a=-Math.PI/2,vx=0,vy=0,keys={},bullets=[],sparks=[],score=0,cd=0;
+      let rocks=[];
+      function mkRock(rx,ry,r){return{x:rx,y:ry,vx:(Math.random()-0.5)*2.6,vy:(Math.random()-0.5)*2.6,r,ang:0,va:(Math.random()-0.5)*0.04};}
+      function spawnWave(){rocks=Array.from({length:7},()=>mkRock(Math.random()*800,Math.random()*500,26));}
+      spawnWave();
+      addEventListener('keydown',e=>{keys[e.key]=true;if(e.code==='Space'){e.preventDefault();keys.Space=true;}});
+      addEventListener('keyup',e=>{keys[e.key]=false;if(e.code==='Space')keys.Space=false;});
+      (function loop(){
+        if(keys.ArrowLeft||keys.a)a-=0.08;if(keys.ArrowRight||keys.d)a+=0.08;
+        if(keys.ArrowUp||keys.w){vx+=Math.cos(a)*0.18;vy+=Math.sin(a)*0.18;}
+        if(cd>0)cd--;
+        if(keys.Space&&cd===0){bullets.push({x:x+Math.cos(a)*12,y:y+Math.sin(a)*12,vx:Math.cos(a)*8+vx*0.3,vy:Math.sin(a)*8+vy*0.3,life:55});cd=9;}
+        vx*=0.988;vy*=0.988;x=(x+vx+800)%800;y=(y+vy+500)%500;
+        ctx.fillStyle='#0b0b0d';ctx.fillRect(0,0,800,500);
+        for(let i=bullets.length-1;i>=0;i--){
+          const b=bullets[i];b.x=(b.x+b.vx+800)%800;b.y=(b.y+b.vy+500)%500;b.life--;
+          if(b.life<=0){bullets.splice(i,1);continue;}
+          ctx.fillStyle='#4cc38a';ctx.beginPath();ctx.arc(b.x,b.y,2.5,0,Math.PI*2);ctx.fill();
+          for(let j=rocks.length-1;j>=0;j--){
+            const r=rocks[j];
+            if(Math.hypot(b.x-r.x,b.y-r.y)<r.r){
+              bullets.splice(i,1);rocks.splice(j,1);score+=10;
+              for(let k=0;k<10;k++){const sa=Math.random()*6.28;sparks.push({x:r.x,y:r.y,vx:Math.cos(sa)*3,vy:Math.sin(sa)*3,l:1});}
+              if(r.r>14){rocks.push(mkRock(r.x,r.y,r.r*0.6));rocks.push(mkRock(r.x,r.y,r.r*0.6));}
+              if(!rocks.length)spawnWave();
+              break;
+            }
+          }
+        }
+        ctx.strokeStyle='#a1a1a6';ctx.lineWidth=1.6;
+        for(const r of rocks){
+          r.x=(r.x+r.vx+800)%800;r.y=(r.y+r.vy+500)%500;r.ang+=r.va;
+          ctx.beginPath();
+          for(let k=0;k<7;k++){const ka=r.ang+(k/7)*Math.PI*2,rad=r.r*(k%2?0.85:1.05);k?ctx.lineTo(r.x+Math.cos(ka)*rad,r.y+Math.sin(ka)*rad):ctx.moveTo(r.x+Math.cos(ka)*rad,r.y+Math.sin(ka)*rad);}
+          ctx.closePath();ctx.stroke();
+        }
+        for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.x+=s.vx;s.y+=s.vy;s.l-=0.04;if(s.l<=0){sparks.splice(i,1);continue;}ctx.fillStyle='rgba(251,191,36,'+s.l+')';ctx.fillRect(s.x,s.y,2.5,2.5);}
+        ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.strokeStyle='#ededed';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-9,8);ctx.lineTo(-5,0);ctx.lineTo(-9,-8);ctx.closePath();ctx.stroke();ctx.restore();
+        m.textContent='score '+score;
+        requestAnimationFrame(loop);
+      })();</script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
 </body>
 </html>

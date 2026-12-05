@@ -6,38 +6,40 @@
   <title>Pixel pad — geg.zone</title>
   <style>
     :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
-    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
-    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
     .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
     .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
-    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px;position:relative;touch-action:none}
-    canvas{width:100%;height:100%;display:block}
-    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
-    button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
-    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
     .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--sec)}
-    
-    .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
-  html,body{height:100%;overflow:hidden}.app{max-width:none;width:100vw;height:100vh;padding:0;margin:0}.card{width:100%;height:100%;border-radius:0;border:none;display:flex;flex-direction:column}.stage,.board,.keys,.pads,.grid-wrap,.body{flex:1;min-height:0;aspect-ratio:auto!important;max-height:none!important}
+    .stage,.body{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .card:fullscreen{width:100vw;height:100vh}
   </style>
 </head>
 <body>
   <div class="app"><div class="card">
-    <div class="topbar"><div class="title"><span>Pixel pad</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">16x16 pixel editor</span></div>
-    <div class="body" id="b" style="padding:16px;background:var(--deep);display:grid;grid-template-columns:repeat(16,22px);gap:1px;justify-content:center"></div><div class="toolbar"><button id="clr" type="button">Clear</button></div>
+    <div class="topbar"><div class="title"><span>Pixel pad</span><a href="/stf/">← stuff</a></div><span id="meta" class="readout">16x16 color pixel editor</span></div>
+    <div class="body" id="b" style="padding:16px;background:var(--deep);display:grid;grid-template-columns:repeat(16,min(4.5vw,28px));gap:2px;justify-content:center;align-content:center"></div><div class="toolbar" id="tb"><button id="clr" type="button">Clear</button></div>
   </div></div>
   <script>
-    const b=document.getElementById('b');let down=false;
-    for(let i=0;i<256;i++){
-      const d=document.createElement('div');d.style.cssText='width:22px;height:22px;background:#19191b;cursor:pointer';
-      d.onpointerdown=()=>{down=true;d.style.background='#ededed';};
-      d.onpointerenter=()=>{if(down)d.style.background='#ededed';};
-      b.appendChild(d);
-    }
-    addEventListener('pointerup',()=>down=false);
-    document.getElementById('clr').onclick=()=>Array.from(b.children).forEach(d=>d.style.background='#19191b');</script>
-  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--hairline,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+      const b=document.getElementById('b'),tb=document.getElementById('tb');
+      const PAL=['#ededed','#e5484d','#f59e0b','#4cc38a','#60a5fa','#a78bfa','#f472b6','#19191b'];
+      let col=PAL[0],down=false;
+      PAL.forEach(p=>{const btn=document.createElement('button');btn.type='button';btn.style.cssText='width:28px;height:28px;padding:0;background:'+p;btn.onclick=()=>col=p;tb.appendChild(btn);});
+      for(let i=0;i<256;i++){
+        const d=document.createElement('div');d.style.cssText='aspect-ratio:1/1;background:#19191b;border-radius:3px;cursor:pointer';
+        d.onpointerdown=()=>{down=true;d.style.background=col;};
+        d.onpointerenter=()=>{if(down)d.style.background=col;};
+        b.appendChild(d);
+      }
+      addEventListener('pointerup',()=>down=false);
+      document.getElementById('clr').onclick=()=>Array.from(b.children).forEach(d=>d.style.background='#19191b');</script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
 </body>
 </html>
