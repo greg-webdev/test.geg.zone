@@ -7,14 +7,17 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b0d12;
-      --panel: #12161f;
-      --panel-border: #232938;
-      --text: #e6e9ef;
-      --muted: #8b93a7;
-      --green: #38c980;
-      --red: #f25c54;
-      --accent: #60a5fa;
+      --bg: #141415;
+      --surface-deep: #0f0f10;
+      --panel: #19191b;
+      --raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08);
+      --hairline-strong: rgba(237, 237, 237, 0.14);
+      --text: #ededed;
+      --text-secondary: #a1a1a6;
+      --muted: #85858b;
+      --green: #4cc38a;
+      --red: #e5484d;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -22,25 +25,30 @@
       padding: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
       min-height: 100vh;
     }
     .app {
-      max-width: 1320px;
+      max-width: 1360px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 24px;
       display: grid;
-      grid-template-columns: minmax(320px, 1.35fr) minmax(300px, 1fr);
+      grid-template-columns: minmax(320px, 1.4fr) minmax(300px, 1fr);
       gap: 16px;
       align-items: start;
     }
     @media (max-width: 960px) {
-      .app { grid-template-columns: 1fr; }
+      .app {
+        grid-template-columns: 1fr;
+        padding: 16px;
+      }
     }
     .card {
       background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
       overflow: hidden;
     }
     .sim-wrap {
@@ -52,41 +60,44 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--panel-border);
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--hairline);
       flex-wrap: wrap;
     }
     .sim-title {
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-size: 15px;
+      font-weight: 500;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
     }
     .sim-title a {
       color: var(--muted);
       text-decoration: none;
-      font-size: 12px;
-      font-weight: 500;
+      font-size: 13px;
+      font-weight: 400;
+      transition: color 0.15s ease;
     }
     .sim-title a:hover { color: var(--text); }
-    .badge {
+    .readouts {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .readout {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
       font-size: 12px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--panel-border);
-      color: var(--text);
+      line-height: 16px;
+      color: var(--text-secondary);
     }
     .canvas-stage {
       position: relative;
       width: 100%;
       aspect-ratio: 4 / 3;
       min-height: 360px;
-      background: radial-gradient(circle at 50% 35%, #161b26 0%, #0b0d12 80%);
+      background: var(--surface-deep);
       touch-action: none;
     }
     #sim-canvas {
@@ -96,105 +107,107 @@
       cursor: grab;
     }
     #sim-canvas.dragging { cursor: grabbing; }
-    .hint-pill {
-      position: absolute;
-      left: 12px;
-      bottom: 12px;
-      font-size: 11px;
-      color: var(--muted);
-      background: rgba(11, 13, 18, 0.72);
-      border: 1px solid var(--panel-border);
-      padding: 4px 8px;
-      border-radius: 6px;
-      pointer-events: none;
-    }
-    .energy-pill {
-      position: absolute;
-      right: 12px;
-      bottom: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
-      color: var(--muted);
-      background: rgba(11, 13, 18, 0.72);
-      border: 1px solid var(--panel-border);
-      padding: 4px 8px;
-      border-radius: 6px;
-      pointer-events: none;
-    }
     .controls-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      padding: 12px 14px;
-      border-top: 1px solid var(--panel-border);
+      padding: 12px 16px;
+      border-top: 1px solid var(--hairline);
     }
     button, select {
+      height: 32px;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
       color: var(--text);
-      background: #1a202c;
-      border: 1px solid #2b3345;
-      border-radius: 7px;
-      padding: 7px 12px;
+      background: var(--raised);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 0 12px;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
     }
     button:hover, select:hover {
-      background: #232b3b;
-      border-color: #3d4861;
+      background: #2b2b2e;
+      border-color: var(--hairline-strong);
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid rgba(237, 237, 237, 0.35);
+      outline-offset: 2px;
     }
     button.primary {
-      background: #2563eb;
-      border-color: #3b82f6;
-      color: #fff;
+      background: var(--text);
+      border-color: var(--text);
+      color: var(--bg);
     }
-    button.primary:hover { background: #1d4ed8; }
+    button.primary:hover {
+      background: #d8d8dc;
+      border-color: #d8d8dc;
+    }
+    .shortcut-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+    kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 16px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface-deep);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text-secondary);
+    }
     .spacer { flex: 1; }
 
     .sidebar {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
     }
     .panel-section {
-      padding: 12px 14px;
+      padding: 16px;
     }
     .section-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
     }
     .dot {
       display: inline-block;
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      margin-right: 6px;
+      margin-right: 8px;
     }
     .dot.green { background: var(--green); }
     .dot.red { background: var(--red); }
 
     #graph-canvas {
       width: 100%;
-      height: 190px;
+      height: 192px;
       display: block;
-      background: #0d1017;
-      border: 1px solid var(--panel-border);
+      background: var(--surface-deep);
+      border: 1px solid var(--hairline);
       border-radius: 8px;
     }
 
     .param-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px 14px;
+      gap: 12px 16px;
     }
     @media (max-width: 520px) {
       .param-grid { grid-template-columns: 1fr; }
@@ -209,22 +222,25 @@
       align-items: center;
       justify-content: space-between;
       font-size: 12px;
-      color: var(--text);
+      line-height: 16px;
+      color: var(--text-secondary);
     }
     .num-input {
       width: 64px;
-      background: #0d1017;
+      background: var(--surface-deep);
       color: var(--text);
-      border: 1px solid var(--panel-border);
-      border-radius: 5px;
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
       padding: 2px 6px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
       font-size: 12px;
+      line-height: 16px;
       text-align: right;
     }
     input[type="range"] {
       width: 100%;
-      accent-color: var(--accent);
+      accent-color: var(--text-secondary);
       cursor: pointer;
     }
     .green-accent input[type="range"] { accent-color: var(--green); }
@@ -233,16 +249,16 @@
     .toggles-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 16px;
       align-items: center;
-      margin-top: 8px;
-      font-size: 12px;
-      color: var(--text);
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
     }
     .toggle-label {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       cursor: pointer;
       user-select: none;
     }
@@ -253,30 +269,32 @@
     <div class="card sim-wrap">
       <div class="sim-topbar">
         <div class="sim-title">
-          <span>Double Pendulum</span>
+          <span>Double pendulum</span>
           <a href="/">geg.zone</a>
         </div>
-        <div id="time-badge" class="badge">t = 0.00 s</div>
+        <div class="readouts">
+          <div id="time-badge" class="readout">t = 0.00 s</div>
+          <div id="energy-pill" class="readout">E = 0.00 J</div>
+        </div>
       </div>
 
       <div class="canvas-stage">
         <canvas id="sim-canvas"></canvas>
-        <div class="hint-pill">Drag bobs to set angles · Space to play/pause</div>
-        <div id="energy-pill" class="energy-pill">E = 0.00 J</div>
       </div>
 
       <div class="controls-bar">
         <button id="btn-play" class="primary" type="button">Play</button>
         <button id="btn-step" type="button">Step</button>
         <button id="btn-reset" type="button">Reset</button>
-        <button id="btn-clear-trail" type="button">Clear Trail</button>
+        <button id="btn-clear-trail" type="button">Clear trail</button>
+        <span class="shortcut-hint"><kbd>Space</kbd> toggle · drag bobs</span>
         <div class="spacer"></div>
         <select id="preset-select" aria-label="Simulation presets">
           <option value="default">Default (45°, 30°)</option>
-          <option value="chaos">Chaotic Flip (140°, -20°)</option>
-          <option value="inverted">High Energy (175°, 175°)</option>
-          <option value="periodic">Small Periodic (12°, 10°)</option>
-          <option value="resonant">Resonant Beats (20°, -20°)</option>
+          <option value="chaos">Chaotic flip (140°, -20°)</option>
+          <option value="inverted">High energy (175°, 175°)</option>
+          <option value="periodic">Small periodic (12°, 10°)</option>
+          <option value="resonant">Resonant beats (20°, -20°)</option>
         </select>
       </div>
     </div>
@@ -284,10 +302,10 @@
     <div class="sidebar">
       <div class="card panel-section">
         <div class="section-head">
-          <span id="graph-title">Angles vs Time (θ₁, θ₂)</span>
-          <label class="toggle-label" style="text-transform:none;letter-spacing:0;font-weight:500;">
+          <span id="graph-title">Angles vs time (θ₁, θ₂)</span>
+          <label class="toggle-label" style="font-size:12px;">
             <input type="checkbox" id="chk-phase" />
-            Phase Space (ω vs θ)
+            Phase space (ω vs θ)
           </label>
         </div>
         <canvas id="graph-canvas"></canvas>
@@ -367,7 +385,7 @@
 
       <div class="card panel-section">
         <div class="section-head">
-          <span>Solver &amp; Display</span>
+          <span>Solver &amp; display</span>
         </div>
         <div class="param-item">
           <div class="param-label">
@@ -632,7 +650,7 @@
         if (chkTrail.checked && trail.length > 1) {
           for (let i = 1; i < trail.length; i++) {
             const alpha = (i / trail.length) * 0.8;
-            simCtx.strokeStyle = `rgba(242, 92, 84, ${alpha.toFixed(3)})`;
+            simCtx.strokeStyle = `rgba(229, 72, 77, ${alpha.toFixed(3)})`;
             simCtx.lineWidth = 1.6;
             simCtx.beginPath();
             simCtx.moveTo(trail[i - 1].x, trail[i - 1].y);
@@ -658,18 +676,18 @@
 
         // Bob 1 (green)
         const rad1 = 7 + Math.sqrt(params.m1) * 0.75;
-        simCtx.fillStyle = '#38c980';
+        simCtx.fillStyle = '#4cc38a';
         simCtx.beginPath();
         simCtx.arc(pos.x1, pos.y1, rad1, 0, Math.PI * 2);
         simCtx.fill();
-        simCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+        simCtx.strokeStyle = 'rgba(237,237,237,0.35)';
         simCtx.lineWidth = 1.5;
         simCtx.stroke();
 
         // Bob 2 (red)
         if (params.L2 > 0) {
           const rad2 = 7 + Math.sqrt(params.m2) * 0.75;
-          simCtx.fillStyle = '#f25c54';
+          simCtx.fillStyle = '#e5484d';
           simCtx.beginPath();
           simCtx.arc(pos.x2, pos.y2, rad2, 0, Math.PI * 2);
           simCtx.fill();
@@ -709,7 +727,7 @@
         graphCtx.textAlign = 'right';
 
         if (chkPhase.checked) {
-          graphTitle.textContent = 'Phase Space (ω vs θ)';
+          graphTitle.textContent = 'Phase space (ω vs θ)';
           graphCtx.fillText('+600', padL - 4, padT + 9);
           graphCtx.fillText('0', padL - 4, padT + gh * 0.5 + 3);
           graphCtx.fillText('-600', padL - 4, padT + gh);
@@ -737,10 +755,10 @@
             }
             graphCtx.stroke();
           };
-          drawPhaseSeries('th1', 'w1', '#38c980');
-          drawPhaseSeries('th2', 'w2', '#f25c54');
+          drawPhaseSeries('th1', 'w1', '#4cc38a');
+          drawPhaseSeries('th2', 'w2', '#e5484d');
         } else {
-          graphTitle.textContent = 'Angles vs Time (θ₁, θ₂)';
+          graphTitle.textContent = 'Angles vs time (θ₁, θ₂)';
           graphCtx.fillText('+180°', padL - 4, padT + 9);
           graphCtx.fillText('0°', padL - 4, padT + gh * 0.5 + 3);
           graphCtx.fillText('-180°', padL - 4, padT + gh);
@@ -764,8 +782,8 @@
             }
             graphCtx.stroke();
           };
-          drawTimeSeries('th1', '#38c980');
-          drawTimeSeries('th2', '#f25c54');
+          drawTimeSeries('th1', '#4cc38a');
+          drawTimeSeries('th2', '#e5484d');
         }
       }
 
