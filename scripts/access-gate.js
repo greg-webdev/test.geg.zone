@@ -42,110 +42,13 @@
     }
   }
 
-  async function decryptPayloadEnvelope(encodedPayload, user, pass, subtle) {
-    const b64ToBytes = (b64) => {
-      const bin = atob(String(b64).replace(/\s+/g, ''));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return bytes;
-    };
-
-    const envelope = JSON.parse(new TextDecoder().decode(b64ToBytes(encodedPayload)));
-    if (!envelope || !Array.isArray(envelope.keys) || !envelope.payload) {
-      throw new Error('Invalid payload');
-    }
-
-    const SALT_LEN = 16;
-    const IV_LEN = 12;
-    const TAG_LEN = 16;
-    const PBKDF2_ITERS = 100000;
-    const MIN_KEY_LEN = SALT_LEN + IV_LEN + TAG_LEN;
-    const MIN_PAYLOAD_LEN = IV_LEN + TAG_LEN;
-
-    const enc = new TextEncoder();
-    const keyMaterial = await subtle.importKey(
-      'raw',
-      enc.encode(user + '\0' + pass),
-      { name: 'PBKDF2' },
-      false,
-      ['deriveKey']
-    );
-
-    let cekBytes = null;
-    for (const wrappedB64 of envelope.keys) {
-      try {
-        const packedKey = b64ToBytes(wrappedB64);
-        if (packedKey.length < MIN_KEY_LEN) continue;
-        const salt = packedKey.slice(0, SALT_LEN);
-        const wrapIv = packedKey.slice(SALT_LEN, SALT_LEN + IV_LEN);
-        const wrappedData = packedKey.slice(SALT_LEN + IV_LEN);
-        const kek = await subtle.deriveKey(
-          { name: 'PBKDF2', salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' },
-          keyMaterial,
-          { name: 'AES-GCM', length: 256 },
-          false,
-          ['decrypt']
-        );
-        const unwrapped = await subtle.decrypt(
-          { name: 'AES-GCM', iv: wrapIv, tagLength: 128 },
-          kek,
-          wrappedData
-        );
-        cekBytes = new Uint8Array(unwrapped);
-        break;
-      } catch (_) {}
-    }
-
-    if (!cekBytes) throw new Error('Invalid credentials');
-
-    const packedPayload = b64ToBytes(envelope.payload);
-    if (packedPayload.length < MIN_PAYLOAD_LEN) throw new Error('Corrupted payload');
-    const payloadIv = packedPayload.slice(0, IV_LEN);
-    const payloadData = packedPayload.slice(IV_LEN);
-    const cekKey = await subtle.importKey(
-      'raw',
-      cekBytes,
-      { name: 'AES-GCM' },
-      false,
-      ['decrypt']
-    );
-    const plainBuf = await subtle.decrypt(
-      { name: 'AES-GCM', iv: payloadIv, tagLength: 128 },
-      cekKey,
-      payloadData
-    );
-    return new TextDecoder().decode(plainBuf);
-  }
-
-  function wipeGateElements(payloadNode, gateNode, sessionStore, localStore) {
-    try {
-      if (payloadNode) {
-        payloadNode.textContent = '';
-        if (typeof payloadNode.remove === 'function') payloadNode.remove();
-      }
-      if (gateNode) {
-        gateNode.textContent = '';
-        if (typeof gateNode.remove === 'function') gateNode.remove();
-      }
-      for (const store of [sessionStore, localStore]) {
-        if (!store) continue;
-        for (let i = store.length - 1; i >= 0; i--) {
-          const k = store.key(i);
-          if (k && k.indexOf('__ng_401') === 0) store.removeItem(k);
-        }
-      }
-    } catch (_) {}
-  }
-
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       SESSION_KEY,
       SESSION_TTL_MS,
       clearSavedSession,
       writeSavedSession,
-      readSavedSession,
-      decryptPayloadEnvelope,
-      wipeGateElements
+      readSavedSession
     };
     return;
   }
@@ -170,23 +73,66 @@
   }, true);
 
   function wipeSensitiveData() {
-    wipeGateElements(payloadEl, gateScript, window.sessionStorage, window.localStorage);
+    try {
+      if (payloadEl) {
+        payloadEl.textContent = '';
+        payloadEl.remove();
+      }
+      if (gateScript) {
+        gateScript.textContent = '';
+        gateScript.remove();
+      }
+      if (window.sessionStorage) {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const k = sessionStorage.key(i);
+          if (k && k.indexOf('__ng_401') === 0) sessionStorage.removeItem(k);
+        }
+      }
+      if (window.localStorage) {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.indexOf('__ng_401') === 0) localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {}
   }
 
   function showDenied() {
     clearSavedSession(window.sessionStorage, window.localStorage);
     wipeSensitiveData();
     document.title = '401 Unauthorized';
-    if (typeof window.renderErrorScreen === 'function') {
-      window.renderErrorScreen(document.body, {
-        code: '401',
-        sub: 'Unauthorized',
-        desc: 'You are not permitted to access this resource.'
+    document.body.innerHTML =
+      '<div class="error-screen">' +
+        '<canvas id="bg-canvas" class="error-bg"></canvas>' +
+        '<div class="error-vignette"></div>' +
+        '<main class="error-main">' +
+          '<h1 class="error-code">401</h1>' +
+          '<h2 class="error-sub">Unauthorized</h2>' +
+          '<p class="error-desc">You are not permitted to access this resource.</p>' +
+          '<nav aria-label="Error navigation" class="error-nav">' +
+            '<a href="/">Return Home</a>' +
+            '<button type="button" id="action-back">Go back</button>' +
+          '</nav>' +
+        '</main>' +
+      '</div>';
+
+    if (typeof window.initErrorScreen === 'function') {
+      window.initErrorScreen({
+        canvas: document.getElementById('bg-canvas'),
+        backButton: document.getElementById('action-back')
       });
     } else {
-      document.body.textContent = '401 Unauthorized';
+      const backBtn = document.getElementById('action-back');
+      if (backBtn) {
+        backBtn.addEventListener('click', function () {
+          if (window.history.length > 1) window.history.back();
+          else window.location.href = '/';
+        });
+      }
     }
   }
+
+  /* {{DECRYPT_ENVELOPE_FN}} */
 
   async function tryDecrypt(user, pass) {
     if (!payloadEl || !payloadEl.textContent) throw new Error('Missing payload');
