@@ -10,6 +10,97 @@
   <link rel="stylesheet" href="assets/home/style.css">
 </head>
 <body>
+  <noscript>
+    <style>
+      #light-flash, #c, .vignette, #delete-zone, .center-stage, .hud-wrapper, .incari-trigger, .incari-overlay {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #1e1e1e;
+        color: #d4d4d4;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      a { color: #8a8a8a; text-decoration: none; }
+      a:hover { color: #ffffff; }
+      .state-toggle { position: absolute; left: -9999px; display: none; }
+      .layout-table { width: 100%; height: 100%; min-height: 100vh; border-collapse: collapse; }
+      .marquee-cell { width: 100%; max-width: 720px; height: 100px; background-color: #282828; border-radius: 3px; overflow: hidden; }
+      .marquee-native { display: block; width: 100%; height: 100px; line-height: 100px; white-space: nowrap; overflow: hidden; }
+      .marquee-inner { display: inline-block; white-space: nowrap; animation: bounce-x 10s linear infinite alternate; }
+      .marquee-cell:hover .marquee-inner { animation-play-state: paused; }
+      @keyframes bounce-x {
+        0% { transform: translate3d(0, 0, 0); }
+        100% { transform: translate3d(-160px, 0, 0); }
+      }
+      .status-panel { background-color: #282828; border-radius: 3px; padding: 20px 28px; cursor: move; user-select: none; }
+      .mode-wrap { display: none; }
+      input:checked ~ .layout-table .mode-wrap,
+      input:not(:checked) ~ .layout-table .mode-wrap { display: inline-block; }
+      .mode-label { display: inline-block; padding: 4px 8px; font-size: 12px; color: #7a7a7a; cursor: pointer; border-radius: 3px; }
+      .mode-label:hover { color: #ffffff; }
+      .label-confirm, .label-done { display: none; }
+      #light-arm:checked ~ .layout-table .label-arm { display: none; }
+      #light-arm:checked ~ .layout-table .label-confirm { display: inline-block; }
+      #light-confirm:checked ~ .layout-table { background-color: #e5e5e5; color: #1c1c1c; }
+      #light-confirm:checked ~ .layout-table .marquee-cell,
+      #light-confirm:checked ~ .layout-table .status-panel { background-color: #d6d6d6; }
+      #light-confirm:checked ~ .layout-table a { color: #555555; }
+      #light-confirm:checked ~ .layout-table a:hover { color: #000000; }
+      #light-confirm:checked ~ .layout-table .mode-label { color: #666666; }
+      #light-confirm:checked ~ .layout-table .mode-label:hover { color: #000000; }
+      #light-confirm:checked ~ .layout-table .label-arm,
+      #light-confirm:checked ~ .layout-table .label-confirm { display: none; }
+      #light-confirm:checked ~ .layout-table .label-done { display: inline-block; cursor: default; }
+      .whiteout-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: #ffffff; opacity: 0; pointer-events: none; z-index: 9999; }
+      #light-confirm:checked ~ .whiteout-overlay { display: block; animation: flashbang 5s linear 0.5s forwards; }
+      @keyframes flashbang { 0% { opacity: 1; } 20% { opacity: 1; } 100% { opacity: 0; } }
+    </style>
+    <input type="checkbox" id="light-arm" class="state-toggle" />
+    <input type="checkbox" id="light-confirm" class="state-toggle" />
+    <table class="layout-table" width="100%" height="100%" border="0" cellspacing="0" cellpadding="16">
+      <tr>
+        <td align="center" valign="middle">
+          <table width="720" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td class="marquee-cell" bgcolor="#282828" height="100" align="center" valign="middle">
+                <marquee class="marquee-native" direction="left" behavior="alternate" height="100" scrollamount="4">
+                  <span class="marquee-inner">
+                    <font face="Arial, Helvetica, sans-serif" color="#8a8a8a">
+                      <a href="https://test.notgreg.space">test.notgreg.space!</a>
+                      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                      <a href="https://notgreg.space">notgreg.space!</a>
+                      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                      <a href="https://geg.zone">geg.zone!</a>
+                    </font>
+                  </span>
+                </marquee>
+              </td>
+            </tr>
+          </table>
+          <br />
+          <table border="0" cellspacing="0" cellpadding="20">
+            <tr>
+              <td class="status-panel" bgcolor="#282828" align="center">
+                <font face="Arial, Helvetica, sans-serif" color="#d4d4d4">
+                  <p>no javascript???</p>
+                  <p>turn on and come back</p>
+                </font>
+              </td>
+            </tr>
+          </table>
+          <br />
+          <div class="mode-wrap">
+            <label for="light-arm" class="mode-label label-arm">light mode</label>
+            <label for="light-confirm" class="mode-label label-confirm">are you sure?</label>
+            <span class="mode-label label-done">light mode</span>
+          </div>
+        </td>
+      </tr>
+    </table>
+    <div class="whiteout-overlay" aria-hidden="true"></div>
+  </noscript>
   <svg style="position:absolute;width:0;height:0;pointer-events:none;" aria-hidden="true">
     <defs>
       <filter id="rb-text-morph-filter">
