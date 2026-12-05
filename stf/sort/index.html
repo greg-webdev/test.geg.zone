@@ -5,70 +5,310 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sorting visualizer — geg.zone</title>
   <style>
-    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
-    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
-    .app{max-width:1080px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
     .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
     .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
-    .stage{background:var(--deep);width:100%;height:340px}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);width:100%}
     canvas{width:100%;height:100%;display:block}
-    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-top:1px solid var(--line);align-items:center}
     button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    select{max-width:280px}
     button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
-  .card:fullscreen{width:100vw;height:100vh;border-radius:0;display:flex;flex-direction:column}.card:fullscreen .stage,.card:fullscreen .board,.card:fullscreen .keys,.card:fullscreen .pads,.card:fullscreen .grid-wrap,.card:fullscreen .body{flex:1;min-height:0;aspect-ratio:auto;max-height:none}
+    label{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--sec)}
+    input[type="range"]{width:110px;accent-color:var(--text)}
+    .card:fullscreen{width:100vw;height:100vh}
   </style>
 </head>
 <body>
   <div class="app"><div class="card">
-    <div class="topbar"><div class="title"><span>Sorting visualizer</span><a href="/stf/">← stuff</a></div><span id="ops" style="font-family:monospace;font-size:12px;color:var(--muted)">0 swaps</span></div>
+    <div class="topbar">
+      <div class="title"><span>Sorting visualizer</span><a href="/stf/">← stuff</a></div>
+      <span id="ops" class="readout">0 ops · 96 elements</span>
+    </div>
     <div class="stage"><canvas id="c"></canvas></div>
     <div class="toolbar">
       <button id="btn-run" class="primary" type="button">Sort</button>
       <button id="btn-shuffle" type="button">Shuffle</button>
-      <select id="algo"><option value="quick">Quicksort</option><option value="merge">Merge sort</option><option value="bubble">Bubble sort</option><option value="insertion">Insertion sort</option></select>
+      <button id="btn-sound" type="button">Sound: on</button>
+      <select id="algo" aria-label="Sorting mode"></select>
+      <label>Elements <input type="range" id="cnt" min="10" max="400" value="96" /> <span id="cnt-val" class="readout">96</span></label>
     </div>
   </div></div>
+
   <script>
     (function(){
       const c=document.getElementById('c'),ctx=c.getContext('2d'),opsEl=document.getElementById('ops');
-      const N=72;let arr=[],hi=-1,hj=-1,running=false,swaps=0,runId=0;
+      const algoSel=document.getElementById('algo'),cntEl=document.getElementById('cnt'),cntVal=document.getElementById('cnt-val'),sndBtn=document.getElementById('btn-sound');
+      let N=96,arr=[],hi=-1,hj=-1,running=false,ops=0,runId=0,soundOn=true,ac=null,lastBeep=0;
+
+      // Build 500+ sorted sorting modes
+      const MODES=[];
+      const add=(name,fn,arg)=>MODES.push({name,fn,arg});
+      add('Binary Insertion Sort','binInsert');
+      add('Bitonic Sort','bitonic');
+      add('Bogo Sort (capped)','bogo');
+      add('Bubble Sort','bubble');
+      add('Cocktail Shaker Sort','cocktail');
+      add('Cycle Sort','cycle');
+      add('Double Selection Sort','doubleSel');
+      add('Gnome Sort','gnome');
+      add('Heap Sort (Max)','heap');
+      add('Insertion Sort','insertion');
+      add('Merge Sort (Top-Down)','merge');
+      add('Odd-Even Sort','oddEven');
+      add('Pancake Sort','pancake');
+      add('Quick Sort (Lomuto)','quick');
+      add('Quick Sort (Hoare)','quickHoare');
+      add('Selection Sort','selection');
+      add('Stooge Sort','stooge');
+      add('Tim Sort (Run 16)','tim',16);
+      add('Tim Sort (Run 32)','tim',32);
+      for(let b=2;b<=32;b++) add(`Radix LSD (Base ${b})`,'radix',b);
+      for(let k=1;k<=120;k++) add(`Comb Sort (Shrink ${(1.1+k*0.01).toFixed(2)})`,'comb',1.1+k*0.01);
+      for(let k=1;k<=120;k++) add(`Hybrid Quick+Insert (T=${k*2})`,'hybridQuick',k*2);
+      for(let k=1;k<=120;k++) add(`Hybrid Merge+Insert (T=${k*2})`,'hybridMerge',k*2);
+      for(let k=1;k<=120;k++) add(`Shell Sort (Factor ${(1.5+k*0.02).toFixed(2)})`,'shell',1.5+k*0.02);
+
+      MODES.sort((a,b)=>a.name.localeCompare(b.name));
+      MODES.forEach((m,i)=>{const o=document.createElement('option');o.value=i;o.textContent=m.name;algoSel.appendChild(o);});
+      const defIdx=MODES.findIndex(m=>m.name==='Quick Sort (Lomuto)');
+      if(defIdx>=0)algoSel.value=String(defIdx);
+
+      function beep(val){
+        if(!soundOn)return;
+        const nowMs=performance.now();if(nowMs-lastBeep<18)return;lastBeep=nowMs;
+        if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
+        if(ac.state==='suspended')ac.resume();
+        const o=ac.createOscillator(),g=ac.createGain();
+        o.type='triangle';o.frequency.value=180+val*950;
+        g.gain.setValueAtTime(0.06,ac.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.045);
+        o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+0.05);
+      }
+
       function resize(){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);c.width=r.width*dpr;c.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
-      function shuffle(){runId++;running=false;swaps=0;hi=hj=-1;arr=Array.from({length:N},(_,i)=>(i+1)/N);for(let i=N-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}opsEl.textContent='0 swaps';draw();}
+      function shuffle(){
+        runId++;running=false;ops=0;hi=hj=-1;
+        arr=Array.from({length:N},(_,i)=>(i+1)/N);
+        for(let i=N-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+        opsEl.textContent=`0 ops · ${N} elements (${MODES.length} modes)`;draw();
+      }
       function draw(){
         const r=c.getBoundingClientRect(),w=r.width,h=r.height,bw=w/N;
-        ctx.clearRect(0,0,w,h);
+        ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,w,h);
         for(let i=0;i<N;i++){
-          const bh=arr[i]*(h-24);
-          ctx.fillStyle=(i===hi||i===hj)?'#4cc38a':'#ededed';
-          ctx.fillRect(i*bw+1,h-bh,Math.max(1,bw-2),bh);
+          const bh=arr[i]*(h-16);
+          ctx.fillStyle=(i===hi||i===hj)?'#ededed':`hsl(${Math.round(arr[i]*300)},82%,56%)`;
+          ctx.fillRect(i*bw,h-bh,Math.max(1,bw-0.6),bh);
         }
       }
-      const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-      async function swap(i,j,id){if(id!==runId)return;[arr[i],arr[j]]=[arr[j],arr[i]];hi=i;hj=j;swaps++;opsEl.textContent=`${swaps} swaps`;draw();await sleep(16);}
-      async function quick(l,r,id){
+      const delay=()=>new Promise(r=>setTimeout(r,N>200?2:(N>100?6:12)));
+      async function swap(i,j,id){
+        if(id!==runId)return;
+        [arr[i],arr[j]]=[arr[j],arr[i]];
+        hi=i;hj=j;ops++;
+        opsEl.textContent=`${ops} ops · ${N} elements`;
+        beep(arr[i]);draw();await delay();
+      }
+      async function setVal(i,v,id){
+        if(id!==runId)return;
+        arr[i]=v;hi=i;hj=-1;ops++;
+        opsEl.textContent=`${ops} ops · ${N} elements`;
+        beep(v);draw();await delay();
+      }
+
+      async function insertionRange(l,r,id){
+        for(let i=l+1;i<=r;i++){let j=i;while(j>l&&arr[j-1]>arr[j]){if(id!==runId)return;await swap(j-1,j,id);j--;}}
+      }
+      async function quick(l,r,id,thresh=0){
         if(l>=r||id!==runId)return;
+        if(r-l+1<=thresh){await insertionRange(l,r,id);return;}
         const p=arr[r];let i=l;
         for(let j=l;j<r;j++){if(id!==runId)return;if(arr[j]<p){await swap(i,j,id);i++;}}
-        await swap(i,r,id);await quick(l,i-1,id);await quick(i+1,r,id);
+        await swap(i,r,id);await quick(l,i-1,id,thresh);await quick(i+1,r,id,thresh);
       }
-      async function merge(l,r,id){
+      async function quickHoare(l,r,id){
         if(l>=r||id!==runId)return;
-        const m=(l+r)>>1;await merge(l,m,id);await merge(m+1,r,id);
+        const p=arr[(l+r)>>1];let i=l-1,j=r+1;
+        while(true){
+          do{i++;}while(arr[i]<p);
+          do{j--;}while(arr[j]>p);
+          if(i>=j)break;
+          await swap(i,j,id);
+        }
+        await quickHoare(l,j,id);await quickHoare(j+1,r,id);
+      }
+      async function merge(l,r,id,thresh=0){
+        if(l>=r||id!==runId)return;
+        if(r-l+1<=thresh){await insertionRange(l,r,id);return;}
+        const m=(l+r)>>1;await merge(l,m,id,thresh);await merge(m+1,r,id,thresh);
         const tmp=[];let i=l,j=m+1;
         while(i<=m&&j<=r)tmp.push(arr[i]<=arr[j]?arr[i++]:arr[j++]);
-        while(i<=m)tmp.push(arr[i++]); while(j<=r)tmp.push(arr[j++]);
-        for(let k=0;k<tmp.length;k++){if(id!==runId)return;arr[l+k]=tmp[k];hi=l+k;swaps++;opsEl.textContent=`${swaps} ops`;draw();await sleep(14);}
+        while(i<=m)tmp.push(arr[i++]);while(j<=r)tmp.push(arr[j++]);
+        for(let k=0;k<tmp.length;k++)await setVal(l+k,tmp[k],id);
       }
-      async function bubble(id){for(let i=0;i<N;i++)for(let j=0;j<N-i-1;j++){if(id!==runId)return;if(arr[j]>arr[j+1])await swap(j,j+1,id);}}
-      async function insertion(id){for(let i=1;i<N;i++){let j=i;while(j>0&&arr[j-1]>arr[j]){if(id!==runId)return;await swap(j-1,j,id);j--;}}}
+      async function bubble(id){for(let i=0;i<N;i++)for(let j=0;j<N-i-1;j++)if(arr[j]>arr[j+1])await swap(j,j+1,id);}
+      async function cocktail(id){
+        let s=0,e=N-1,sw=true;
+        while(sw&&id===runId){
+          sw=false;for(let i=s;i<e;i++)if(arr[i]>arr[i+1]){await swap(i,i+1,id);sw=true;}
+          if(!sw)break;sw=false;e--;
+          for(let i=e-1;i>=s;i--)if(arr[i]>arr[i+1]){await swap(i,i+1,id);sw=true;}
+          s++;
+        }
+      }
+      async function selection(id){for(let i=0;i<N-1;i++){let m=i;for(let j=i+1;j<N;j++)if(arr[j]<arr[m])m=j;if(m!==i)await swap(i,m,id);}}
+      async function doubleSel(id){
+        let l=0,r=N-1;
+        while(l<r&&id===runId){
+          let mn=l,mx=l;
+          for(let i=l;i<=r;i++){if(arr[i]<arr[mn])mn=i;if(arr[i]>arr[mx])mx=i;}
+          await swap(l,mn,id);if(mx===l)mx=mn;await swap(r,mx,id);l++;r--;
+        }
+      }
+      async function binInsert(id){
+        for(let i=1;i<N;i++){
+          const x=arr[i];let l=0,r=i-1;
+          while(l<=r){const m=(l+r)>>1;if(x<arr[m])r=m-1;else l=m+1;}
+          for(let j=i-1;j>=l;j--)await setVal(j+1,arr[j],id);
+          await setVal(l,x,id);
+        }
+      }
+      async function gnome(id){let i=0;while(i<N&&id===runId){if(i===0||arr[i]>=arr[i-1])i++;else{await swap(i,i-1,id);i--;}}}
+      async function oddEven(id){
+        let sorted=false;
+        while(!sorted&&id===runId){
+          sorted=true;
+          for(let i=1;i<N-1;i+=2)if(arr[i]>arr[i+1]){await swap(i,i+1,id);sorted=false;}
+          for(let i=0;i<N-1;i+=2)if(arr[i]>arr[i+1]){await swap(i,i+1,id);sorted=false;}
+        }
+      }
+      async function comb(shrink,id){
+        let gap=N,sorted=false;
+        while((gap>1||!sorted)&&id===runId){
+          gap=Math.max(1,Math.floor(gap/shrink));sorted=true;
+          for(let i=0;i+gap<N;i++)if(arr[i]>arr[i+gap]){await swap(i,i+gap,id);sorted=false;}
+        }
+      }
+      async function shell(factor,id){
+        let gap=Math.floor(N/2);
+        while(gap>=1&&id===runId){
+          for(let i=gap;i<N;i++){let j=i;while(j>=gap&&arr[j-gap]>arr[j]){await swap(j,j-gap,id);j-=gap;}}
+          gap=gap===1?0:Math.max(1,Math.floor(gap/factor));
+        }
+      }
+      async function heap(id){
+        const heapify=async(n,i)=>{
+          let lg=i,l=2*i+1,r=2*i+2;
+          if(l<n&&arr[l]>arr[lg])lg=l;if(r<n&&arr[r]>arr[lg])lg=r;
+          if(lg!==i){await swap(i,lg,id);await heapify(n,lg);}
+        };
+        for(let i=(N>>1)-1;i>=0;i--)await heapify(N,i);
+        for(let i=N-1;i>0;i--){await swap(0,i,id);await heapify(i,0);}
+      }
+      async function radix(base,id){
+        const ints=arr.map(v=>Math.round(v*N));
+        let exp=1;
+        while(Math.floor(N/exp)>0&&id===runId){
+          const buckets=Array.from({length:base},()=>[]);
+          for(const v of ints)buckets[Math.floor(v/exp)%base].push(v);
+          let k=0;
+          for(const b of buckets)for(const v of b){ints[k]=v;await setVal(k,v/N,id);k++;}
+          exp*=base;
+        }
+      }
+      async function pancake(id){
+        const flip=async(k)=>{let l=0,r=k;while(l<r){await swap(l,r,id);l++;r--;}};
+        for(let sz=N;sz>1;sz--){
+          let mi=0;for(let i=1;i<sz;i++)if(arr[i]>arr[mi])mi=i;
+          if(mi!==sz-1){await flip(mi);await flip(sz-1);}
+        }
+      }
+      async function cycle(id){
+        for(let cs=0;cs<N-1;cs++){
+          let item=arr[cs],pos=cs;
+          for(let i=cs+1;i<N;i++)if(arr[i]<item)pos++;
+          if(pos===cs)continue;
+          while(item===arr[pos])pos++;
+          if(pos!==cs){const t=arr[pos];await setVal(pos,item,id);item=t;}
+          while(pos!==cs&&id===runId){
+            pos=cs;for(let i=cs+1;i<N;i++)if(arr[i]<item)pos++;
+            while(item===arr[pos])pos++;
+            if(item!==arr[pos]){const t=arr[pos];await setVal(pos,item,id);item=t;}
+          }
+        }
+      }
+      async function stooge(l,r,id){
+        if(l>=r||id!==runId)return;
+        if(arr[l]>arr[r])await swap(l,r,id);
+        if(r-l+1>2){const t=Math.floor((r-l+1)/3);await stooge(l,r-t,id);await stooge(l+t,r,id);await stooge(l,r-t,id);}
+      }
+      async function bitonic(id){
+        const comp=async(i,j,dir)=>{if((dir===1&&arr[i]>arr[j])||(dir===0&&arr[i]<arr[j]))await swap(i,j,id);};
+        const bm=async(l,cnt,dir)=>{if(cnt>1&&id===runId){const k=cnt>>1;for(let i=l;i<l+k;i++)await comp(i,i+k,dir);await bm(l,k,dir);await bm(l+k,k,dir);}};
+        const bs=async(l,cnt,dir)=>{if(cnt>1&&id===runId){const k=cnt>>1;await bs(l,k,1);await bs(l+k,k,0);await bm(l,cnt,dir);}};
+        // Fallback to merge if not power of 2
+        if((N&(N-1))!==0){await merge(0,N-1,id,0);return;}
+        await bs(0,N,1);
+      }
+      async function tim(run,id){
+        for(let i=0;i<N;i+=run)await insertionRange(i,Math.min(i+run-1,N-1),id);
+        for(let sz=run;sz<N;sz*=2)for(let l=0;l<N;l+=2*sz){
+          const m=l+sz-1,r=Math.min(l+2*sz-1,N-1);
+          if(m<r){
+            const tmp=[];let i=l,j=m+1;
+            while(i<=m&&j<=r)tmp.push(arr[i]<=arr[j]?arr[i++]:arr[j++]);
+            while(i<=m)tmp.push(arr[i++]);while(j<=r)tmp.push(arr[j++]);
+            for(let k=0;k<tmp.length;k++)await setVal(l+k,tmp[k],id);
+          }
+        }
+      }
+      async function bogo(id){
+        for(let k=0;k<120&&id===runId;k++){
+          let ok=true;for(let i=1;i<N;i++)if(arr[i]<arr[i-1]){ok=false;break;}
+          if(ok)return;
+          await swap(Math.floor(Math.random()*N),Math.floor(Math.random()*N),id);
+        }
+      }
+
       document.getElementById('btn-run').addEventListener('click',async()=>{
-        if(running)return;running=true;const id=++runId;const a=document.getElementById('algo').value;
-        if(a==='quick')await quick(0,N-1,id);else if(a==='merge')await merge(0,N-1,id);else if(a==='bubble')await bubble(id);else await insertion(id);
+        if(running)return;running=true;const id=++runId;
+        const m=MODES[Number(algoSel.value)]||MODES[0];
+        if(m.fn==='quick')await quick(0,N-1,id,0);
+        else if(m.fn==='quickHoare')await quickHoare(0,N-1,id);
+        else if(m.fn==='hybridQuick')await quick(0,N-1,id,m.arg);
+        else if(m.fn==='merge')await merge(0,N-1,id,0);
+        else if(m.fn==='hybridMerge')await merge(0,N-1,id,m.arg);
+        else if(m.fn==='bubble')await bubble(id);
+        else if(m.fn==='cocktail')await cocktail(id);
+        else if(m.fn==='selection')await selection(id);
+        else if(m.fn==='doubleSel')await doubleSel(id);
+        else if(m.fn==='insertion')await insertionRange(0,N-1,id);
+        else if(m.fn==='binInsert')await binInsert(id);
+        else if(m.fn==='gnome')await gnome(id);
+        else if(m.fn==='oddEven')await oddEven(id);
+        else if(m.fn==='comb')await comb(m.arg,id);
+        else if(m.fn==='shell')await shell(m.arg,id);
+        else if(m.fn==='heap')await heap(id);
+        else if(m.fn==='radix')await radix(m.arg,id);
+        else if(m.fn==='pancake')await pancake(id);
+        else if(m.fn==='cycle')await cycle(id);
+        else if(m.fn==='stooge')await stooge(0,N-1,id);
+        else if(m.fn==='bitonic')await bitonic(id);
+        else if(m.fn==='tim')await tim(m.arg,id);
+        else if(m.fn==='bogo')await bogo(id);
         if(id===runId){hi=hj=-1;running=false;draw();}
       });
+
       document.getElementById('btn-shuffle').addEventListener('click',shuffle);
+      sndBtn.addEventListener('click',()=>{soundOn=!soundOn;sndBtn.textContent=soundOn?'Sound: on':'Sound: off';});
+      cntEl.addEventListener('input',()=>{N=Number(cntEl.value);cntVal.textContent=String(N);shuffle();});
       addEventListener('resize',resize);
       shuffle();resize();
     })();
