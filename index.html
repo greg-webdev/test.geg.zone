@@ -15,6 +15,12 @@
       <filter id="rb-text-morph-filter">
         <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 255 -110" />
       </filter>
+      <filter id="liquid-glass-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage id="lg-disp-img" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="disp" />
+        <feDisplacementMap id="lg-disp-map" in="SourceGraphic" in2="disp" scale="24" xChannelSelector="R" yChannelSelector="G" result="refracted" />
+        <feImage id="lg-spec-img" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="spec" />
+        <feBlend in="refracted" in2="spec" mode="screen" />
+      </filter>
     </defs>
   </svg>
   <div id="light-flash"></div>
@@ -58,7 +64,7 @@
   </div>
 
   <div class="hud-wrapper">
-    <div id="settings-panel" class="settings-panel">
+    <div id="settings-panel" class="settings-panel liquid-glass">
       <div class="panel-row">
         <button id="stay-toggle" type="button" class="text-btn">stay: off</button>
         <button id="duration-toggle" type="button" class="text-btn">timer: 1.5m</button>
@@ -71,7 +77,10 @@
       </div>
       <div class="panel-row">
         <span style="color:#71717a;">layout</span>
-        <button id="reset-all-btn" type="button" class="text-btn">reset all</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="glass-toggle" type="button" class="text-btn active">glass: on</button>
+          <button id="reset-all-btn" type="button" class="text-btn">reset all</button>
+        </div>
       </div>
       <div class="panel-row">
         <button id="color-toggle" type="button" class="text-btn">color: off</button>

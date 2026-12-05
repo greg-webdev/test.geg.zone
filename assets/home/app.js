@@ -504,22 +504,19 @@ resetAllBtn.addEventListener('click', () => {
     Object.assign(fillTextEl.style, styleObj);
   }
 
-  function animateWipe(startMs, durationMs) {
-    cancelAnimationFrame(wipeRaf);
-    const step = (now) => {
-      const t = Math.min(1, Math.max(0, (now - startMs) / durationMs));
-      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      wipeRectEl.setAttribute('width', String(box.width * eased));
-      if (t < 1) {
-        wipeRaf = requestAnimationFrame(step);
-      } else {
-        introDone = true;
-      }
-    };
-    wipeRaf = requestAnimationFrame(step);
+  let introRaf = 0;
+  let hoverRaf = 0;
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  function cancelStrokeAnims() {
+    cancelAnimationFrame(introRaf);
+    cancelAnimationFrame(hoverRaf);
+    redrawing = false;
   }
 
   function playAnimation() {
+    cancelStrokeAnims();
     const dash = Math.max(currentFontSize * 7, 200);
     wipeRectEl.setAttribute('x', box.x);
     wipeRectEl.setAttribute('y', box.y);
@@ -527,27 +524,45 @@ resetAllBtn.addEventListener('click', () => {
     svg.style.visibility = 'visible';
 
     const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion || typeof strokeChars[0].animate !== 'function') {
+    if (prefersReducedMotion) {
       strokeChars.forEach((el) => {
         el.style.strokeDasharray = `${dash}`;
         el.style.strokeDashoffset = '0';
+        el.style.strokeOpacity = '1';
       });
-      wipeRectEl.setAttribute('width', box.width);
+      wipeRectEl.setAttribute('width', String(box.width));
       introDone = true;
       return;
     }
 
     introDone = false;
     wipeRectEl.setAttribute('width', '0');
-    strokeChars.forEach((el, idx) => {
+    strokeChars.forEach((el) => {
       el.style.strokeDasharray = `${dash}`;
       el.style.strokeDashoffset = `${dash}`;
-      el.animate(
-        [{ strokeDashoffset: dash }, { strokeDashoffset: 0 }],
-        { duration: DRAW_MS, delay: idx * STAGGER_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-      );
+      el.style.strokeOpacity = '1';
     });
-    animateWipe(performance.now() + DRAW_MS + FILL_DELAY_MS, Math.max(400, DRAW_MS * 0.5));
+
+    const t0 = performance.now();
+    const wipeStartMs = t0 + DRAW_MS + FILL_DELAY_MS;
+    const wipeDurationMs = Math.max(400, DRAW_MS * 0.5);
+    const totalStrokeEnd = t0 + (strokeChars.length - 1) * STAGGER_MS + DRAW_MS;
+
+    const stepIntro = (now) => {
+      for (let idx = 0; idx < strokeChars.length; idx++) {
+        const ct = Math.min(1, Math.max(0, (now - (t0 + idx * STAGGER_MS)) / DRAW_MS));
+        strokeChars[idx].style.strokeDashoffset = String(dash * (1 - easeOutCubic(ct)));
+      }
+      const wt = Math.min(1, Math.max(0, (now - wipeStartMs) / wipeDurationMs));
+      wipeRectEl.setAttribute('width', String(box.width * easeInOutQuad(wt)));
+
+      if (now < totalStrokeEnd || wt < 1) {
+        introRaf = requestAnimationFrame(stepIntro);
+      } else {
+        introDone = true;
+      }
+    };
+    introRaf = requestAnimationFrame(stepIntro);
   }
 
   function measure() {
@@ -590,21 +605,33 @@ resetAllBtn.addEventListener('click', () => {
 
   heading.addEventListener('pointerenter', () => {
     if (!introDone || redrawing || heading.classList.contains('dragging')) return;
-    if (typeof strokeChars[0].animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     redrawing = true;
     const dash = Math.max(currentFontSize * 7, 200);
-    const anims = strokeChars.map((el, idx) =>
-      el.animate(
-        [
-          { strokeOpacity: 1, strokeDashoffset: 0, offset: 0 },
-          { strokeOpacity: 0, strokeDashoffset: 0, offset: 0.12 },
-          { strokeOpacity: 1, strokeDashoffset: dash, offset: 0.13 },
-          { strokeOpacity: 1, strokeDashoffset: 0, offset: 1 }
-        ],
-        { duration: DRAW_MS * 0.9, delay: idx * STAGGER_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-      ).finished
-    );
-    Promise.all(anims).finally(() => { redrawing = false; });
+    const hoverDur = DRAW_MS * 0.9;
+    const t0 = performance.now();
+    const totalHoverEnd = t0 + (strokeChars.length - 1) * STAGGER_MS + hoverDur;
+
+    const stepHover = (now) => {
+      for (let idx = 0; idx < strokeChars.length; idx++) {
+        const el = strokeChars[idx];
+        const ht = Math.min(1, Math.max(0, (now - (t0 + idx * STAGGER_MS)) / hoverDur));
+        if (ht < 0.12) {
+          el.style.strokeOpacity = String(1 - ht / 0.12);
+          el.style.strokeDashoffset = '0';
+        } else {
+          el.style.strokeOpacity = '1';
+          const dt = (ht - 0.12) / 0.88;
+          el.style.strokeDashoffset = String(dash * (1 - easeOutCubic(dt)));
+        }
+      }
+      if (now < totalHoverEnd) {
+        hoverRaf = requestAnimationFrame(stepHover);
+      } else {
+        redrawing = false;
+      }
+    };
+    hoverRaf = requestAnimationFrame(stepHover);
   });
 })();
 
@@ -615,10 +642,10 @@ function scrambleLike(str) {
 }
 
 function morphElementText(el, { delay = 0, duration = 0.75, restorePlainText = false } = {}) {
-  if (!el || typeof window.gsap === 'undefined') return;
+  if (!el) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (typeof el.animate !== 'function') return;
 
-  const gsap = window.gsap;
   if (el._morphTl) {
     el._morphTl.kill();
     el._morphTl = null;
@@ -644,43 +671,47 @@ function morphElementText(el, { delay = 0, duration = 0.75, restorePlainText = f
   wrap.appendChild(target);
   el.appendChild(wrap);
 
-  gsap.set(ghost, { opacity: 0, filter: 'blur(5px)', scale: 0.94, y: 4 });
-  gsap.set(target, { opacity: 0, filter: 'blur(10px)', scale: 0.94, y: 4 });
+  const delayMs = delay * 1000;
+  const durMs = Math.max(120, duration * 1000);
+  let killed = false;
 
-  const tl = gsap.timeline({ delay });
-  el._morphTl = tl;
-  tl.to(ghost, {
-    opacity: 0.72,
-    scale: 1,
-    y: 0,
-    duration: duration * 0.28,
-    ease: 'power2.out'
-  }, 0)
-  .to(ghost, {
-    opacity: 0,
-    filter: 'blur(12px)',
-    duration: duration * 0.82,
-    ease: 'power2.inOut'
-  }, duration * 0.15)
-  .to(target, {
-    opacity: 1,
-    filter: 'blur(0px)',
-    scale: 1,
-    y: 0,
-    duration,
-    ease: 'power3.out',
-    onComplete: () => {
-      el._morphTl = null;
-      delete el.dataset.morphOrig;
-      if (restorePlainText) {
-        el.textContent = text;
-      } else {
-        wrap.classList.remove('morphing');
-        ghost.remove();
-        gsap.set(target, { clearProps: 'filter,transform,opacity' });
-      }
+  const ghostAnim = ghost.animate(
+    [
+      { opacity: 0, filter: 'blur(5px)', transform: 'translateY(4px) scale(0.94)', offset: 0 },
+      { opacity: 0.72, filter: 'blur(4px)', transform: 'translateY(0px) scale(1)', offset: 0.28 },
+      { opacity: 0, filter: 'blur(12px)', transform: 'translateY(0px) scale(1)', offset: 1 }
+    ],
+    { duration: durMs, delay: delayMs, easing: 'ease-in-out', fill: 'both' }
+  );
+
+  const targetAnim = target.animate(
+    [
+      { opacity: 0, filter: 'blur(10px)', transform: 'translateY(4px) scale(0.94)' },
+      { opacity: 1, filter: 'blur(0px)', transform: 'translateY(0px) scale(1)' }
+    ],
+    { duration: durMs, delay: delayMs + durMs * 0.15, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+  );
+
+  el._morphTl = {
+    kill() {
+      killed = true;
+      ghostAnim.cancel();
+      targetAnim.cancel();
     }
-  }, duration * 0.15);
+  };
+
+  targetAnim.finished.then(() => {
+    if (killed) return;
+    el._morphTl = null;
+    delete el.dataset.morphOrig;
+    if (restorePlainText) {
+      el.textContent = text;
+    } else {
+      wrap.classList.remove('morphing');
+      ghost.remove();
+      targetAnim.cancel();
+    }
+  }).catch(() => {});
 }
 
 (function initHeroTextMorph() {
@@ -947,7 +978,10 @@ countdownBtn.addEventListener('click', (e) => {
   countdownBtn.classList.toggle('open', isOpen);
   if (isOpen) {
     const activeBtn = currentIdx >= 0 ? sceneButtons[currentIdx] : null;
-    requestAnimationFrame(() => movePillTo(activeBtn));
+    requestAnimationFrame(() => {
+      movePillTo(activeBtn);
+      updateLiquidGlassFilter();
+    });
     morphSettingsMenu();
   }
 });
@@ -1138,6 +1172,122 @@ if (colorTypeBtn) {
     window.open(RUST_URL, '_blank');
   });
 })();
+
+// Liquid Glass (Snell's-law squircle bezel displacement + specular rim)
+let glassEnabled = true;
+let lastGlassSize = '';
+const glassToggleBtn = document.getElementById('glass-toggle');
+const lgDispImg = document.getElementById('lg-disp-img');
+const lgSpecImg = document.getElementById('lg-spec-img');
+
+function updateLiquidGlassFilter() {
+  if (!glassEnabled || !lgDispImg || !lgSpecImg) return;
+  const w = Math.max(160, Math.round(settingsPanel.offsetWidth || 280));
+  const h = Math.max(120, Math.round(settingsPanel.offsetHeight || 260));
+  const key = `${w}x${h}`;
+  if (key === lastGlassSize) return;
+  lastGlassSize = key;
+
+  const dispCanvas = document.createElement('canvas');
+  dispCanvas.width = w;
+  dispCanvas.height = h;
+  const dCtx = dispCanvas.getContext('2d');
+  const dImg = dCtx.createImageData(w, h);
+
+  const specCanvas = document.createElement('canvas');
+  specCanvas.width = w;
+  specCanvas.height = h;
+  const sCtx = specCanvas.getContext('2d');
+  const sImg = sCtx.createImageData(w, h);
+
+  const radius = 14;
+  const bezel = 22;
+  const halfW = w * 0.5;
+  const halfH = h * 0.5;
+  const innerW = halfW - radius;
+  const innerH = halfH - radius;
+  const nRatio = 1 / 1.5;
+
+  for (let y = 0; y < h; y++) {
+    const py = y + 0.5 - halfH;
+    const ay = Math.abs(py) - innerH;
+    for (let x = 0; x < w; x++) {
+      const px = x + 0.5 - halfW;
+      const ax = Math.abs(px) - innerW;
+      const qx = Math.max(ax, 0);
+      const qy = Math.max(ay, 0);
+      const outLen = Math.hypot(qx, qy);
+      const dist = outLen + Math.min(Math.max(ax, ay), 0) - radius;
+
+      const idx = (y * w + x) * 4;
+      let r = 128;
+      let g = 128;
+      let specAlpha = 0;
+
+      if (dist <= 0) {
+        const depth = -dist;
+        let nx = 0;
+        let ny = 0;
+        if (outLen > 1e-4) {
+          nx = (px >= 0 ? 1 : -1) * (qx / outLen);
+          ny = (py >= 0 ? 1 : -1) * (qy / outLen);
+        } else if (ax > ay) {
+          nx = px >= 0 ? 1 : -1;
+        } else {
+          ny = py >= 0 ? 1 : -1;
+        }
+
+        if (depth < bezel) {
+          const u = depth / bezel;
+          const oneMinusU = 1 - u;
+          const sq = 1 - Math.pow(oneMinusU, 4);
+          const slope = Math.min(2.5, (4 * Math.pow(oneMinusU, 3)) / (4 * Math.pow(Math.max(sq, 1e-3), 0.75)));
+          const mag = (slope * (1 - nRatio)) / Math.sqrt(1 + slope * slope);
+          r = Math.max(0, Math.min(255, Math.round(128 - nx * mag * 127)));
+          g = Math.max(0, Math.min(255, Math.round(128 - ny * mag * 127)));
+        }
+
+        if (depth < 3.0) {
+          const rim = 1 - depth / 3.0;
+          const lightDot = Math.max(0, -(nx * 0.707 + ny * 0.707));
+          specAlpha = Math.round(rim * (0.14 + 0.48 * lightDot) * 255);
+        }
+      }
+
+      dImg.data[idx] = r;
+      dImg.data[idx + 1] = g;
+      dImg.data[idx + 2] = 128;
+      dImg.data[idx + 3] = 255;
+
+      sImg.data[idx] = 255;
+      sImg.data[idx + 1] = 255;
+      sImg.data[idx + 2] = 255;
+      sImg.data[idx + 3] = specAlpha;
+    }
+  }
+
+  dCtx.putImageData(dImg, 0, 0);
+  sCtx.putImageData(sImg, 0, 0);
+  lgDispImg.setAttribute('href', dispCanvas.toDataURL('image/png'));
+  lgSpecImg.setAttribute('href', specCanvas.toDataURL('image/png'));
+}
+
+if (glassToggleBtn) {
+  glassToggleBtn.addEventListener('click', () => {
+    glassEnabled = !glassEnabled;
+    settingsPanel.classList.toggle('liquid-glass', glassEnabled);
+    glassToggleBtn.classList.toggle('active', glassEnabled);
+    glassToggleBtn.textContent = glassEnabled ? 'glass: on' : 'glass: off';
+    if (glassEnabled) {
+      lastGlassSize = '';
+      updateLiquidGlassFilter();
+    }
+  });
+}
+
+window.addEventListener('resize', () => {
+  if (settingsPanel.classList.contains('open')) updateLiquidGlassFilter();
+});
 
 setInterval(updateHud, 500);
 
