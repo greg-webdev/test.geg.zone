@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Double Pendulum — geg.zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --panel: #12161f;
+      --panel-border: #232938;
+      --text: #e6e9ef;
+      --muted: #8b93a7;
+      --green: #38c980;
+      --red: #f25c54;
+      --accent: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100vh;
+    }
+    .app {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(320px, 1.35fr) minmax(300px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .app { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .sim-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .sim-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      flex-wrap: wrap;
+    }
+    .sim-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sim-title a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .sim-title a:hover { color: var(--text); }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+    }
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      min-height: 360px;
+      background: radial-gradient(circle at 50% 35%, #161b26 0%, #0b0d12 80%);
+      touch-action: none;
+    }
+    #sim-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #sim-canvas.dragging { cursor: grabbing; }
+    .hint-pill {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(11, 13, 18, 0.72);
+      border: 1px solid var(--panel-border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .energy-pill {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(11, 13, 18, 0.72);
+      border: 1px solid var(--panel-border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--panel-border);
+    }
+    button, select {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      background: #1a202c;
+      border: 1px solid #2b3345;
+      border-radius: 7px;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover, select:hover {
+      background: #232b3b;
+      border-color: #3d4861;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    .spacer { flex: 1; }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel-section {
+      padding: 12px 14px;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot.green { background: var(--green); }
+    .dot.red { background: var(--red); }
+
+    #graph-canvas {
+      width: 100%;
+      height: 190px;
+      display: block;
+      background: #0d1017;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+    }
+
+    .param-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+    }
+    @media (max-width: 520px) {
+      .param-grid { grid-template-columns: 1fr; }
+    }
+    .param-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .param-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .num-input {
+      width: 64px;
+      background: #0d1017;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      text-align: right;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .green-accent input[type="range"] { accent-color: var(--green); }
+    .red-accent input[type="range"] { accent-color: var(--red); }
+
+    .toggles-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card sim-wrap">
+      <div class="sim-topbar">
+        <div class="sim-title">
+          <span>Double Pendulum</span>
+          <a href="/">geg.zone</a>
+        </div>
+        <div id="time-badge" class="badge">t = 0.00 s</div>
+      </div>
+
+      <div class="canvas-stage">
+        <canvas id="sim-canvas"></canvas>
+        <div class="hint-pill">Drag bobs to set angles · Space to play/pause</div>
+        <div id="energy-pill" class="energy-pill">E = 0.00 J</div>
+      </div>
+
+      <div class="controls-bar">
+        <button id="btn-play" class="primary" type="button">Play</button>
+        <button id="btn-step" type="button">Step</button>
+        <button id="btn-reset" type="button">Reset</button>
+        <button id="btn-clear-trail" type="button">Clear Trail</button>
+        <div class="spacer"></div>
+        <select id="preset-select" aria-label="Simulation presets">
+          <option value="default">Default (45°, 30°)</option>
+          <option value="chaos">Chaotic Flip (140°, -20°)</option>
+          <option value="inverted">High Energy (175°, 175°)</option>
+          <option value="periodic">Small Periodic (12°, 10°)</option>
+          <option value="resonant">Resonant Beats (20°, -20°)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div class="card panel-section">
+        <div class="section-head">
+          <span id="graph-title">Angles vs Time (θ₁, θ₂)</span>
+          <label class="toggle-label" style="text-transform:none;letter-spacing:0;font-weight:500;">
+            <input type="checkbox" id="chk-phase" />
+            Phase Space (ω vs θ)
+          </label>
+        </div>
+        <canvas id="graph-canvas"></canvas>
+      </div>
+
+      <div class="card panel-section green-accent">
+        <div class="section-head">
+          <span><span class="dot green"></span>Pendulum 1</span>
+        </div>
+        <div class="param-grid">
+          <div class="param-item">
+            <div class="param-label">
+              <span>θ₁ (°)</span>
+              <input type="number" id="num-theta1" class="num-input" min="-180" max="180" step="1" value="45" />
+            </div>
+            <input type="range" id="rng-theta1" min="-180" max="180" step="0.5" value="45" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>L₁ (cm)</span>
+              <input type="number" id="num-L1" class="num-input" min="50" max="200" step="1" value="100" />
+            </div>
+            <input type="range" id="rng-L1" min="50" max="200" step="1" value="100" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>ω₁ (°/s)</span>
+              <input type="number" id="num-omega1" class="num-input" min="-200" max="200" step="1" value="0" />
+            </div>
+            <input type="range" id="rng-omega1" min="-200" max="200" step="1" value="0" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>m₁ (g)</span>
+              <input type="number" id="num-m1" class="num-input" min="1" max="200" step="1" value="20" />
+            </div>
+            <input type="range" id="rng-m1" min="1" max="200" step="1" value="20" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card panel-section red-accent">
+        <div class="section-head">
+          <span><span class="dot red"></span>Pendulum 2</span>
+        </div>
+        <div class="param-grid">
+          <div class="param-item">
+            <div class="param-label">
+              <span>θ₂ (°)</span>
+              <input type="number" id="num-theta2" class="num-input" min="-180" max="180" step="1" value="30" />
+            </div>
+            <input type="range" id="rng-theta2" min="-180" max="180" step="0.5" value="30" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>L₂ (cm)</span>
+              <input type="number" id="num-L2" class="num-input" min="0" max="150" step="1" value="100" />
+            </div>
+            <input type="range" id="rng-L2" min="0" max="150" step="1" value="100" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>ω₂ (°/s)</span>
+              <input type="number" id="num-omega2" class="num-input" min="-200" max="200" step="1" value="0" />
+            </div>
+            <input type="range" id="rng-omega2" min="-200" max="200" step="1" value="0" />
+          </div>
+          <div class="param-item">
+            <div class="param-label">
+              <span>m₂ (g)</span>
+              <input type="number" id="num-m2" class="num-input" min="1" max="200" step="1" value="5" />
+            </div>
+            <input type="range" id="rng-m2" min="1" max="200" step="1" value="5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card panel-section">
+        <div class="section-head">
+          <span>Solver &amp; Display</span>
+        </div>
+        <div class="param-item">
+          <div class="param-label">
+            <span>Integration step h (s)</span>
+            <input type="number" id="num-h" class="num-input" min="0.001" max="0.01" step="0.001" value="0.004" />
+          </div>
+          <input type="range" id="rng-h" min="0.001" max="0.01" step="0.001" value="0.004" />
+        </div>
+        <div class="toggles-row">
+          <label class="toggle-label">
+            <input type="checkbox" id="chk-trail" checked />
+            Show trajectory
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="chk-fast" />
+            2x speed
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const G = 9.81;
+      const DEG = Math.PI / 180;
+      const RAD = 180 / Math.PI;
+      const MAX_TRAIL = 500;
+      const MAX_HIST = 900;
+
+      const simCanvas = document.getElementById('sim-canvas');
+      const simCtx = simCanvas.getContext('2d');
+      const graphCanvas = document.getElementById('graph-canvas');
+      const graphCtx = graphCanvas.getContext('2d');
+      const timeBadge = document.getElementById('time-badge');
+      const energyPill = document.getElementById('energy-pill');
+      const graphTitle = document.getElementById('graph-title');
+      const btnPlay = document.getElementById('btn-play');
+      const btnStep = document.getElementById('btn-step');
+      const btnReset = document.getElementById('btn-reset');
+      const btnClearTrail = document.getElementById('btn-clear-trail');
+      const presetSelect = document.getElementById('preset-select');
+      const chkPhase = document.getElementById('chk-phase');
+      const chkTrail = document.getElementById('chk-trail');
+      const chkFast = document.getElementById('chk-fast');
+
+      const params = {
+        theta1: 45,
+        L1: 100,
+        omega1: 0,
+        m1: 20,
+        theta2: 30,
+        L2: 100,
+        omega2: 0,
+        m2: 5,
+        h: 0.004
+      };
+
+      const state = {
+        t: 0,
+        th1: params.theta1 * DEG,
+        w1: params.omega1 * DEG,
+        th2: params.theta2 * DEG,
+        w2: params.omega2 * DEG
+      };
+
+      let running = false;
+      let draggingBob = 0; // 0 none, 1 bob1, 2 bob2
+      let trail = [];
+      let history = [];
+      let lastFrameMs = 0;
+      let accum = 0;
+
+      const PRESETS = {
+        default: { theta1: 45, L1: 100, omega1: 0, m1: 20, theta2: 30, L2: 100, omega2: 0, m2: 5 },
+        chaos: { theta1: 140, L1: 110, omega1: 0, m1: 25, theta2: -20, L2: 110, omega2: 0, m2: 25 },
+        inverted: { theta1: 175, L1: 100, omega1: 0, m1: 30, theta2: 175, L2: 100, omega2: 5, m2: 30 },
+        periodic: { theta1: 12, L1: 120, omega1: 0, m1: 25, theta2: 10, L2: 120, omega2: 0, m2: 25 },
+        resonant: { theta1: 20, L1: 100, omega1: 0, m1: 20, theta2: -20, L2: 100, omega2: 0, m2: 20 }
+      };
+
+      const fields = ['theta1', 'L1', 'omega1', 'm1', 'theta2', 'L2', 'omega2', 'm2', 'h'];
+      const inputs = {};
+      for (const k of fields) {
+        inputs[k] = {
+          num: document.getElementById('num-' + k),
+          rng: document.getElementById('rng-' + k)
+        };
+        const sync = (val) => {
+          const num = parseFloat(val);
+          if (!Number.isFinite(num)) return;
+          const min = parseFloat(inputs[k].rng.min);
+          const max = parseFloat(inputs[k].rng.max);
+          const clamped = Math.max(min, Math.min(max, num));
+          params[k] = clamped;
+          inputs[k].num.value = clamped;
+          inputs[k].rng.value = clamped;
+          if (!running && (k === 'theta1' || k === 'theta2' || k === 'omega1' || k === 'omega2')) {
+            resetStateFromParams(false);
+          }
+          drawAll();
+        };
+        inputs[k].rng.addEventListener('input', (e) => sync(e.target.value));
+        inputs[k].num.addEventListener('change', (e) => sync(e.target.value));
+      }
+
+      function wrapAngleDeg(deg) {
+        let a = ((deg + 180) % 360 + 360) % 360 - 180;
+        return a;
+      }
+
+      function resetStateFromParams(clearHist = true) {
+        state.t = 0;
+        state.th1 = params.theta1 * DEG;
+        state.w1 = params.omega1 * DEG;
+        state.th2 = params.theta2 * DEG;
+        state.w2 = params.omega2 * DEG;
+        trail = [];
+        if (clearHist) history = [];
+        recordHistory();
+      }
+
+      function derivatives(th1, w1, th2, w2) {
+        const L1 = params.L1 / 100;
+        const L2 = params.L2 / 100;
+        const m1 = params.m1;
+        const m2 = params.m2;
+
+        if (L2 <= 0.001) {
+          const a1 = -(G / L1) * Math.sin(th1);
+          return [w1, a1, 0, 0];
+        }
+
+        const delta = th1 - th2;
+        const sinD = Math.sin(delta);
+        const cosD = Math.cos(delta);
+        const denomBase = 2 * m1 + m2 - m2 * Math.cos(2 * delta);
+
+        const num1 =
+          -G * (2 * m1 + m2) * Math.sin(th1) -
+          m2 * G * Math.sin(th1 - 2 * th2) -
+          2 * sinD * m2 * (w2 * w2 * L2 + w1 * w1 * L1 * cosD);
+        const a1 = num1 / (L1 * denomBase);
+
+        const num2 =
+          2 * sinD * (w1 * w1 * L1 * (m1 + m2) + G * (m1 + m2) * Math.cos(th1) + w2 * w2 * L2 * m2 * cosD);
+        const a2 = num2 / (L2 * denomBase);
+
+        return [w1, a1, w2, a2];
+      }
+
+      function rk4Step(dt) {
+        const { th1, w1, th2, w2 } = state;
+        const k1 = derivatives(th1, w1, th2, w2);
+        const k2 = derivatives(
+          th1 + 0.5 * dt * k1[0],
+          w1 + 0.5 * dt * k1[1],
+          th2 + 0.5 * dt * k1[2],
+          w2 + 0.5 * dt * k1[3]
+        );
+        const k3 = derivatives(
+          th1 + 0.5 * dt * k2[0],
+          w1 + 0.5 * dt * k2[1],
+          th2 + 0.5 * dt * k2[2],
+          w2 + 0.5 * dt * k2[3]
+        );
+        const k4 = derivatives(
+          th1 + dt * k3[0],
+          w1 + dt * k3[1],
+          th2 + dt * k3[2],
+          w2 + dt * k3[3]
+        );
+
+        state.th1 += (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+        state.w1 += (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+        state.th2 += (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+        state.w2 += (dt / 6) * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
+        state.t += dt;
+      }
+
+      function computePositions(width, height) {
+        const pivotX = width * 0.5;
+        const pivotY = height * 0.40;
+        const totalCm = Math.max(100, params.L1 + params.L2);
+        const maxPx = Math.min(width, height) * 0.42;
+        const pxPerCm = maxPx / totalCm;
+
+        const r1 = params.L1 * pxPerCm;
+        const r2 = params.L2 * pxPerCm;
+        const x1 = pivotX + r1 * Math.sin(state.th1);
+        const y1 = pivotY + r1 * Math.cos(state.th1);
+        const x2 = x1 + r2 * Math.sin(state.th2);
+        const y2 = y1 + r2 * Math.cos(state.th2);
+        return { pivotX, pivotY, x1, y1, x2, y2 };
+      }
+
+      function computeEnergy() {
+        const L1 = params.L1 / 100;
+        const L2 = params.L2 / 100;
+        const m1 = params.m1 / 1000;
+        const m2 = params.m2 / 1000;
+        const { th1, w1, th2, w2 } = state;
+
+        const y1 = -L1 * Math.cos(th1);
+        const y2 = y1 - L2 * Math.cos(th2);
+        const v1Sq = (L1 * w1) * (L1 * w1);
+        const v2Sq = v1Sq + (L2 * w2) * (L2 * w2) + 2 * L1 * L2 * w1 * w2 * Math.cos(th1 - th2);
+
+        const ke = 0.5 * m1 * v1Sq + 0.5 * m2 * v2Sq;
+        const pe = G * (m1 * (y1 + L1) + m2 * (y2 + L1 + L2));
+        return ke + pe;
+      }
+
+      function recordHistory() {
+        history.push({
+          t: state.t,
+          th1: wrapAngleDeg(state.th1 * RAD),
+          th2: wrapAngleDeg(state.th2 * RAD),
+          w1: state.w1 * RAD,
+          w2: state.w2 * RAD
+        });
+        if (history.length > MAX_HIST) history.shift();
+      }
+
+      function resizeCanvasToDisplay(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(100, Math.round(rect.width * dpr));
+        const h = Math.max(100, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        return { w: rect.width, h: rect.height, dpr };
+      }
+
+      function drawSim() {
+        const { w, h, dpr } = resizeCanvasToDisplay(simCanvas);
+        simCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        simCtx.clearRect(0, 0, w, h);
+
+        // Subtle grid
+        simCtx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        simCtx.lineWidth = 1;
+        const step = 40;
+        for (let gx = (w * 0.5) % step; gx < w; gx += step) {
+          simCtx.beginPath();
+          simCtx.moveTo(gx, 0);
+          simCtx.lineTo(gx, h);
+          simCtx.stroke();
+        }
+        for (let gy = (h * 0.4) % step; gy < h; gy += step) {
+          simCtx.beginPath();
+          simCtx.moveTo(0, gy);
+          simCtx.lineTo(w, gy);
+          simCtx.stroke();
+        }
+
+        const pos = computePositions(w, h);
+
+        // Trajectory
+        if (chkTrail.checked && trail.length > 1) {
+          for (let i = 1; i < trail.length; i++) {
+            const alpha = (i / trail.length) * 0.8;
+            simCtx.strokeStyle = `rgba(242, 92, 84, ${alpha.toFixed(3)})`;
+            simCtx.lineWidth = 1.6;
+            simCtx.beginPath();
+            simCtx.moveTo(trail[i - 1].x, trail[i - 1].y);
+            simCtx.lineTo(trail[i].x, trail[i].y);
+            simCtx.stroke();
+          }
+        }
+
+        // Rods
+        simCtx.strokeStyle = '#94a3b8';
+        simCtx.lineWidth = 2.5;
+        simCtx.beginPath();
+        simCtx.moveTo(pos.pivotX, pos.pivotY);
+        simCtx.lineTo(pos.x1, pos.y1);
+        simCtx.lineTo(pos.x2, pos.y2);
+        simCtx.stroke();
+
+        // Pivot
+        simCtx.fillStyle = '#e2e8f0';
+        simCtx.beginPath();
+        simCtx.arc(pos.pivotX, pos.pivotY, 5, 0, Math.PI * 2);
+        simCtx.fill();
+
+        // Bob 1 (green)
+        const rad1 = 7 + Math.sqrt(params.m1) * 0.75;
+        simCtx.fillStyle = '#38c980';
+        simCtx.beginPath();
+        simCtx.arc(pos.x1, pos.y1, rad1, 0, Math.PI * 2);
+        simCtx.fill();
+        simCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+        simCtx.lineWidth = 1.5;
+        simCtx.stroke();
+
+        // Bob 2 (red)
+        if (params.L2 > 0) {
+          const rad2 = 7 + Math.sqrt(params.m2) * 0.75;
+          simCtx.fillStyle = '#f25c54';
+          simCtx.beginPath();
+          simCtx.arc(pos.x2, pos.y2, rad2, 0, Math.PI * 2);
+          simCtx.fill();
+          simCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+          simCtx.lineWidth = 1.5;
+          simCtx.stroke();
+        }
+
+        timeBadge.textContent = `t = ${state.t.toFixed(2)} s`;
+        energyPill.textContent = `E = ${computeEnergy().toFixed(2)} J`;
+      }
+
+      function drawGraph() {
+        const { w, h, dpr } = resizeCanvasToDisplay(graphCanvas);
+        graphCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        graphCtx.clearRect(0, 0, w, h);
+
+        const padL = 36;
+        const padR = 10;
+        const padT = 10;
+        const padB = 20;
+        const gw = w - padL - padR;
+        const gh = h - padT - padB;
+
+        // Axes
+        graphCtx.strokeStyle = '#262d3d';
+        graphCtx.lineWidth = 1;
+        graphCtx.beginPath();
+        graphCtx.moveTo(padL, padT + gh * 0.5);
+        graphCtx.lineTo(padL + gw, padT + gh * 0.5);
+        graphCtx.moveTo(padL, padT);
+        graphCtx.lineTo(padL, padT + gh);
+        graphCtx.stroke();
+
+        graphCtx.fillStyle = '#8b93a7';
+        graphCtx.font = '10px ui-monospace, monospace';
+        graphCtx.textAlign = 'right';
+
+        if (chkPhase.checked) {
+          graphTitle.textContent = 'Phase Space (ω vs θ)';
+          graphCtx.fillText('+600', padL - 4, padT + 9);
+          graphCtx.fillText('0', padL - 4, padT + gh * 0.5 + 3);
+          graphCtx.fillText('-600', padL - 4, padT + gh);
+
+          graphCtx.beginPath();
+          graphCtx.moveTo(padL + gw * 0.5, padT);
+          graphCtx.lineTo(padL + gw * 0.5, padT + gh);
+          graphCtx.strokeStyle = '#1f2533';
+          graphCtx.stroke();
+
+          if (history.length < 2) return;
+
+          const drawPhaseSeries = (thKey, wKey, color) => {
+            graphCtx.strokeStyle = color;
+            graphCtx.lineWidth = 1.5;
+            graphCtx.beginPath();
+            for (let i = 0; i < history.length; i++) {
+              const x = padL + ((history[i][thKey] + 180) / 360) * gw;
+              const y = padT + gh * 0.5 - Math.max(-1, Math.min(1, history[i][wKey] / 600)) * (gh * 0.5);
+              if (i === 0 || Math.abs(history[i][thKey] - history[i - 1][thKey]) > 180) {
+                graphCtx.moveTo(x, y);
+              } else {
+                graphCtx.lineTo(x, y);
+              }
+            }
+            graphCtx.stroke();
+          };
+          drawPhaseSeries('th1', 'w1', '#38c980');
+          drawPhaseSeries('th2', 'w2', '#f25c54');
+        } else {
+          graphTitle.textContent = 'Angles vs Time (θ₁, θ₂)';
+          graphCtx.fillText('+180°', padL - 4, padT + 9);
+          graphCtx.fillText('0°', padL - 4, padT + gh * 0.5 + 3);
+          graphCtx.fillText('-180°', padL - 4, padT + gh);
+
+          if (history.length < 2) return;
+          const tMin = history[0].t;
+          const tSpan = Math.max(5, history[history.length - 1].t - tMin);
+
+          const drawTimeSeries = (key, color) => {
+            graphCtx.strokeStyle = color;
+            graphCtx.lineWidth = 1.6;
+            graphCtx.beginPath();
+            for (let i = 0; i < history.length; i++) {
+              const x = padL + ((history[i].t - tMin) / tSpan) * gw;
+              const y = padT + gh * 0.5 - (history[i][key] / 180) * (gh * 0.5);
+              if (i === 0 || Math.abs(history[i][key] - history[i - 1][key]) > 180) {
+                graphCtx.moveTo(x, y);
+              } else {
+                graphCtx.lineTo(x, y);
+              }
+            }
+            graphCtx.stroke();
+          };
+          drawTimeSeries('th1', '#38c980');
+          drawTimeSeries('th2', '#f25c54');
+        }
+      }
+
+      function drawAll() {
+        drawSim();
+        drawGraph();
+      }
+
+      function tick(now) {
+        if (!running) {
+          lastFrameMs = 0;
+          return;
+        }
+        if (!lastFrameMs) lastFrameMs = now;
+        const realDt = Math.min(0.05, (now - lastFrameMs) / 1000) * (chkFast.checked ? 2 : 1);
+        lastFrameMs = now;
+
+        accum += realDt;
+        const h = params.h;
+        let steps = 0;
+        while (accum >= h && steps < 40) {
+          rk4Step(h);
+          accum -= h;
+          steps++;
+        }
+
+        if (steps > 0) {
+          const rect = simCanvas.getBoundingClientRect();
+          const pos = computePositions(rect.width, rect.height);
+          trail.push({ x: pos.x2, y: pos.y2 });
+          if (trail.length > MAX_TRAIL) trail.shift();
+          recordHistory();
+        }
+
+        drawAll();
+        requestAnimationFrame(tick);
+      }
+
+      function setRunning(next) {
+        running = next;
+        btnPlay.textContent = running ? 'Pause' : 'Play';
+        if (running) {
+          lastFrameMs = 0;
+          accum = 0;
+          requestAnimationFrame(tick);
+        }
+      }
+
+      btnPlay.addEventListener('click', () => setRunning(!running));
+
+      btnStep.addEventListener('click', () => {
+        setRunning(false);
+        for (let i = 0; i < 4; i++) rk4Step(params.h);
+        const rect = simCanvas.getBoundingClientRect();
+        const pos = computePositions(rect.width, rect.height);
+        trail.push({ x: pos.x2, y: pos.y2 });
+        if (trail.length > MAX_TRAIL) trail.shift();
+        recordHistory();
+        drawAll();
+      });
+
+      btnReset.addEventListener('click', () => {
+        setRunning(false);
+        resetStateFromParams(true);
+        drawAll();
+      });
+
+      btnClearTrail.addEventListener('click', () => {
+        trail = [];
+        drawAll();
+      });
+
+      presetSelect.addEventListener('change', () => {
+        const p = PRESETS[presetSelect.value];
+        if (!p) return;
+        setRunning(false);
+        for (const [k, v] of Object.entries(p)) {
+          params[k] = v;
+          inputs[k].num.value = v;
+          inputs[k].rng.value = v;
+        }
+        resetStateFromParams(true);
+        drawAll();
+      });
+
+      chkPhase.addEventListener('change', drawGraph);
+      chkTrail.addEventListener('change', drawSim);
+
+      // Drag bobs on canvas
+      simCanvas.addEventListener('pointerdown', (e) => {
+        const rect = simCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const pos = computePositions(rect.width, rect.height);
+
+        const d2 = Math.hypot(mx - pos.x2, my - pos.y2);
+        const d1 = Math.hypot(mx - pos.x1, my - pos.y1);
+        if (params.L2 > 0 && d2 < 26) draggingBob = 2;
+        else if (d1 < 26) draggingBob = 1;
+        else return;
+
+        setRunning(false);
+        simCanvas.setPointerCapture(e.pointerId);
+        simCanvas.classList.add('dragging');
+      });
+
+      simCanvas.addEventListener('pointermove', (e) => {
+        if (!draggingBob) return;
+        const rect = simCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const pos = computePositions(rect.width, rect.height);
+
+        if (draggingBob === 1) {
+          const ang = Math.atan2(mx - pos.pivotX, my - pos.pivotY);
+          const deg = Math.round(ang * RAD * 2) / 2;
+          params.theta1 = deg;
+          inputs.theta1.num.value = deg;
+          inputs.theta1.rng.value = deg;
+          state.th1 = ang;
+        } else if (draggingBob === 2) {
+          const ang = Math.atan2(mx - pos.x1, my - pos.y1);
+          const deg = Math.round(ang * RAD * 2) / 2;
+          params.theta2 = deg;
+          inputs.theta2.num.value = deg;
+          inputs.theta2.rng.value = deg;
+          state.th2 = ang;
+        }
+        trail = [];
+        history = [];
+        recordHistory();
+        drawAll();
+      });
+
+      function endDrag() {
+        draggingBob = 0;
+        simCanvas.classList.remove('dragging');
+      }
+      simCanvas.addEventListener('pointerup', endDrag);
+      simCanvas.addEventListener('pointercancel', endDrag);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+          e.preventDefault();
+          setRunning(!running);
+        }
+      });
+
+      window.addEventListener('resize', drawAll);
+
+      resetStateFromParams(true);
+      drawAll();
+    })();
+  </script>
+</body>
+</html>
