@@ -798,7 +798,7 @@
           return;
         }
         if (!lastFrameMs) lastFrameMs = now;
-        const realDt = Math.min(0.05, (now - lastFrameMs) / 1000) * (chkFast.checked ? 5a: 1);
+        const realDt = Math.min(0.05, (now - lastFrameMs) / 1000) * (chkFast.checked ? 5 : 1);
         lastFrameMs = now;
 
         accum += realDt;
