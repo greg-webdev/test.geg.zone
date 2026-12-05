@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maze solver — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px}
+    canvas{width:100%;height:100%;display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Maze solver</span><a href="/stf/">← stuff</a></div><span style="font-size:12px;color:var(--muted)">Recursive backtracker + BFS</span></div>
+    <div class="stage"><canvas id="c"></canvas></div>
+    <div class="toolbar"><button id="btn-gen" type="button">New maze</button><button id="btn-solve" class="primary" type="button">Solve</button></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      const COLS=31,ROWS=19;let grid=[],visited=[],path=[],solving=false,runId=0;
+      function resize(){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);c.width=r.width*dpr;c.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
+      function gen(){
+        runId++;solving=false;path=[];visited=[];
+        grid=Array.from({length:ROWS},()=>new Uint8Array(COLS).fill(1));
+        function carve(x,y){
+          grid[y][x]=0;
+          const dirs=[[2,0],[-2,0],[0,2],[0,-2]].sort(()=>Math.random()-0.5);
+          for(const[dx,dy]of dirs){
+            const nx=x+dx,ny=y+dy;
+            if(nx>0&&nx<COLS-1&&ny>0&&ny<ROWS-1&&grid[ny][nx]===1){grid[y+dy/2][x+dx/2]=0;carve(nx,ny);}
+          }
+        }
+        carve(1,1);draw();
+      }
+      function draw(){
+        const r=c.getBoundingClientRect(),cw=r.width/COLS,ch=r.height/ROWS;
+        ctx.clearRect(0,0,r.width,r.height);
+        for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+          if(grid[y][x]===1){ctx.fillStyle='#232325';ctx.fillRect(x*cw,y*ch,cw+0.5,ch+0.5);}
+        }
+        ctx.fillStyle='rgba(96,165,250,0.28)';
+        for(const[x,y]of visited)ctx.fillRect(x*cw,y*ch,cw+0.5,ch+0.5);
+        ctx.fillStyle='#4cc38a';
+        for(const[x,y]of path)ctx.fillRect(x*cw+cw*0.2,y*ch+ch*0.2,cw*0.6,ch*0.6);
+        ctx.fillStyle='#ededed';ctx.fillRect(cw*1.2,ch*1.2,cw*0.6,ch*0.6);
+        ctx.fillStyle='#e5484d';ctx.fillRect((COLS-2+0.2)*cw,(ROWS-2+0.2)*ch,cw*0.6,ch*0.6);
+      }
+      async function solve(){
+        if(solving)return;solving=true;const id=++runId;visited=[];path=[];
+        const q=[[1,1]],seen=new Set(['1,1']),parent=new Map(),goal=`${COLS-2},${ROWS-2}`;
+        while(q.length&&id===runId){
+          const[x,y]=q.shift();visited.push([x,y]);
+          if(`${x},${y}`===goal){
+            let cur=goal;while(cur){const[px,py]=cur.split(',').map(Number);path.push([px,py]);cur=parent.get(cur);}
+            draw();solving=false;return;
+          }
+          for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){
+            const nx=x+dx,ny=y+dy,k=`${nx},${ny}`;
+            if(nx>=0&&nx<COLS&&ny>=0&&ny<ROWS&&grid[ny][nx]===0&&!seen.has(k)){seen.add(k);parent.set(k,`${x},${y}`);q.push([nx,ny]);}
+          }
+          draw();await new Promise(r=>setTimeout(r,12));
+        }
+        solving=false;
+      }
+      document.getElementById('btn-gen').addEventListener('click',gen);
+      document.getElementById('btn-solve').addEventListener('click',solve);
+      addEventListener('resize',resize);
+      gen();resize();
+    })();
+  </script>
+</body>
+</html>

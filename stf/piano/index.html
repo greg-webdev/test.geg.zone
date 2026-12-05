@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Poly synth — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:760px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .keys{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;padding:16px;background:var(--deep)}
+    .key{height:140px;border-radius:8px;border:1px solid var(--line);background:#ededed;color:#141415;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:10px;font-family:monospace;font-size:11px;cursor:pointer;user-select:none}
+    .key.sharp{background:#232325;color:#ededed}
+    .key.active{background:#4cc38a;color:#141415}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    select{height:32px;font:inherit;font-size:13px;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Poly synth</span><a href="/stf/">← stuff</a></div><span style="font-size:12px;color:var(--muted)">Web Audio keyboard</span></div>
+    <div class="keys" id="keys"></div>
+    <div class="toolbar">
+      <select id="wave"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option><option value="square">Square</option></select>
+      <span class="hint">Click keys or press A S D F G H J K</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const NOTES=[
+        {n:'C4',f:261.63,k:'a',s:0},{n:'C#4',f:277.18,k:'w',s:1},{n:'D4',f:293.66,k:'s',s:0},{n:'D#4',f:311.13,k:'e',s:1},
+        {n:'E4',f:329.63,k:'d',s:0},{n:'F4',f:349.23,k:'f',s:0},{n:'F#4',f:369.99,k:'t',s:1},{n:'G4',f:392.00,k:'g',s:0},
+        {n:'G#4',f:415.30,k:'y',s:1},{n:'A4',f:440.00,k:'h',s:0},{n:'A#4',f:466.16,k:'u',s:1},{n:'B4',f:493.88,k:'j',s:0}
+      ];
+      const keysEl=document.getElementById('keys'),waveSel=document.getElementById('wave');
+      let ac=null;const els={};
+      function play(note){
+        if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
+        if(ac.state==='suspended')ac.resume();
+        const o=ac.createOscillator(),g=ac.createGain();
+        o.type=waveSel.value;o.frequency.value=note.f;
+        g.gain.setValueAtTime(0.22,ac.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.45);
+        o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+0.46);
+        els[note.k].classList.add('active');setTimeout(()=>els[note.k].classList.remove('active'),160);
+      }
+      for(const n of NOTES){
+        const b=document.createElement('button');b.type='button';
+        b.className='key'+(n.s?' sharp':'');b.innerHTML=`<span>${n.n}</span><span style="opacity:.6">${n.k.toUpperCase()}</span>`;
+        b.addEventListener('pointerdown',()=>play(n));
+        keysEl.appendChild(b);els[n.k]=b;
+      }
+      addEventListener('keydown',e=>{const n=NOTES.find(x=>x.k===e.key.toLowerCase());if(n&&!e.repeat)play(n);});
+    })();
+  </script>
+</body>
+</html>

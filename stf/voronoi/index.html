@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voronoi — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:960px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:340px}
+    canvas{width:100%;height:100%;display:block;image-rendering:pixelated;cursor:crosshair}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Voronoi</span><a href="/stf/">← stuff</a></div><span style="font-size:12px;color:var(--muted)">Nearest-site cells</span></div>
+    <div class="stage"><canvas id="c"></canvas></div>
+    <div class="toolbar"><button id="btn-reset" type="button">Reset sites</button><span class="hint">Click to add a drifting site</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      const W=160,H=100;c.width=W;c.height=H;
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let sites=[];
+      function mkSite(x,y){
+        const r=40+Math.floor(Math.random()*180),g=40+Math.floor(Math.random()*180),b=40+Math.floor(Math.random()*180);
+        return{x,y,vx:(Math.random()-0.5)*0.7,vy:(Math.random()-0.5)*0.7,col:(255<<24)|(b<<16)|(g<<8)|r};
+      }
+      function init(){sites=Array.from({length:16},()=>mkSite(Math.random()*W,Math.random()*H));}
+      function loop(){
+        for(const s of sites){s.x+=s.vx;s.y+=s.vy;if(s.x<0||s.x>=W)s.vx=-s.vx;if(s.y<0||s.y>=H)s.vy=-s.vy;}
+        for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+          let best=1e9,col=0;
+          for(const s of sites){const d=(x-s.x)*(x-s.x)+(y-s.y)*(y-s.y);if(d<best){best=d;col=s.col;}}
+          px[y*W+x]=col;
+        }
+        ctx.putImageData(img,0,0);
+        ctx.fillStyle='#ededed';
+        for(const s of sites){ctx.fillRect(s.x-1,s.y-1,2,2);}
+        requestAnimationFrame(loop);
+      }
+      c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect();sites.push(mkSite(((e.clientX-r.left)/r.width)*W,((e.clientY-r.top)/r.height)*H));});
+      document.getElementById('btn-reset').addEventListener('click',init);
+      init();requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

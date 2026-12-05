@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fireworks — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:1080px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:360px}
+    canvas{width:100%;height:100%;display:block;cursor:crosshair}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Fireworks</span><a href="/stf/">← stuff</a></div><span style="font-size:12px;color:var(--muted)">Particle bursts</span></div>
+    <div class="stage"><canvas id="c"></canvas></div>
+    <div class="toolbar"><button id="btn-auto" type="button">Auto: on</button><span class="hint">Click anywhere to launch</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      let w=800,h=500,sparks=[],auto=true,tick=0;
+      const COLS=['#fbbf24','#f87171','#60a5fa','#4cc38a','#c084fc','#f472b6'];
+      function resize(){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;c.width=w*dpr;c.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+      function burst(x,y){
+        const col=COLS[Math.floor(Math.random()*COLS.length)];
+        for(let i=0;i<56;i++){
+          const a=Math.random()*Math.PI*2,s=1.5+Math.random()*4.5;
+          sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,col});
+        }
+      }
+      function loop(){
+        tick++;
+        if(auto&&tick%42===0)burst(80+Math.random()*(w-160),60+Math.random()*(h*0.45));
+        ctx.fillStyle='rgba(15,15,16,0.22)';ctx.fillRect(0,0,w,h);
+        for(let i=sparks.length-1;i>=0;i--){
+          const p=sparks[i];
+          p.vy+=0.08;p.vx*=0.985;p.x+=p.vx;p.y+=p.vy;p.life-=0.018;
+          if(p.life<=0){sparks.splice(i,1);continue;}
+          ctx.globalAlpha=p.life;ctx.fillStyle=p.col;
+          ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fill();
+        }
+        ctx.globalAlpha=1;
+        requestAnimationFrame(loop);
+      }
+      c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect();burst(e.clientX-r.left,e.clientY-r.top);});
+      document.getElementById('btn-auto').addEventListener('click',e=>{auto=!auto;e.target.textContent=auto?'Auto: on':'Auto: off';});
+      addEventListener('resize',resize);resize();burst(w*0.5,h*0.35);requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

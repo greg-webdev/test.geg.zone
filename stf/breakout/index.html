@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Breakout — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:760px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;touch-action:none}
+    canvas{width:100%;height:100%;display:block}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Breakout</span><a href="/stf/">← stuff</a></div><span id="status" style="font-family:monospace;font-size:12px;color:var(--muted)">score 0</span></div>
+    <div class="stage"><canvas id="c" width="640" height="400"></canvas></div>
+    <div class="toolbar"><button id="btn-reset" type="button">Reset</button><span class="hint">Move mouse or touch to steer</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d'),stEl=document.getElementById('status');
+      let px=270,bx=320,by=260,vx=3.2,vy=-3.4,bricks=[],score=0;
+      const COLS=['#e5484d','#f59e0b','#4cc38a','#60a5fa','#a78bfa'];
+      function init(){
+        px=270;bx=320;by=260;vx=3.2;vy=-3.4;score=0;bricks=[];
+        for(let r=0;r<5;r++)for(let col=0;col<10;col++)bricks.push({x:22+col*60,y:36+r*22,w:54,h:14,alive:true,col:COLS[r]});
+        stEl.textContent='score 0';
+      }
+      function loop(){
+        bx+=vx;by+=vy;
+        if(bx<6||bx>634)vx=-vx;
+        if(by<6)vy=-vy;
+        if(by>368&&by<382&&bx>px&&bx<px+100&&vy>0){vy=-vy;vx=((bx-(px+50))/50)*4.5;}
+        if(by>410)init();
+        for(const b of bricks){
+          if(!b.alive)continue;
+          if(bx>b.x&&bx<b.x+b.w&&by>b.y&&by<b.y+b.h){b.alive=false;vy=-vy;score+=10;stEl.textContent=`score ${score}`;break;}
+        }
+        ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,640,400);
+        for(const b of bricks){if(b.alive){ctx.fillStyle=b.col;ctx.fillRect(b.x,b.y,b.w,b.h);}}
+        ctx.fillStyle='#ededed';ctx.fillRect(px,372,100,10);
+        ctx.beginPath();ctx.arc(bx,by,6,0,Math.PI*2);ctx.fill();
+        requestAnimationFrame(loop);
+      }
+      c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();px=Math.max(0,Math.min(540,((e.clientX-r.left)/r.width)*640-50));});
+      document.getElementById('btn-reset').addEventListener('click',init);
+      init();requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

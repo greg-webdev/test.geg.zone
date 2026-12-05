@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sorting visualizer — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:1080px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .stage{background:var(--deep);width:100%;height:340px}
+    canvas{width:100%;height:100%;display:block}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button,select{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Sorting visualizer</span><a href="/stf/">← stuff</a></div><span id="ops" style="font-family:monospace;font-size:12px;color:var(--muted)">0 swaps</span></div>
+    <div class="stage"><canvas id="c"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-run" class="primary" type="button">Sort</button>
+      <button id="btn-shuffle" type="button">Shuffle</button>
+      <select id="algo"><option value="quick">Quicksort</option><option value="merge">Merge sort</option><option value="bubble">Bubble sort</option><option value="insertion">Insertion sort</option></select>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d'),opsEl=document.getElementById('ops');
+      const N=72;let arr=[],hi=-1,hj=-1,running=false,swaps=0,runId=0;
+      function resize(){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);c.width=r.width*dpr;c.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
+      function shuffle(){runId++;running=false;swaps=0;hi=hj=-1;arr=Array.from({length:N},(_,i)=>(i+1)/N);for(let i=N-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}opsEl.textContent='0 swaps';draw();}
+      function draw(){
+        const r=c.getBoundingClientRect(),w=r.width,h=r.height,bw=w/N;
+        ctx.clearRect(0,0,w,h);
+        for(let i=0;i<N;i++){
+          const bh=arr[i]*(h-24);
+          ctx.fillStyle=(i===hi||i===hj)?'#4cc38a':'#ededed';
+          ctx.fillRect(i*bw+1,h-bh,Math.max(1,bw-2),bh);
+        }
+      }
+      const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+      async function swap(i,j,id){if(id!==runId)return;[arr[i],arr[j]]=[arr[j],arr[i]];hi=i;hj=j;swaps++;opsEl.textContent=`${swaps} swaps`;draw();await sleep(16);}
+      async function quick(l,r,id){
+        if(l>=r||id!==runId)return;
+        const p=arr[r];let i=l;
+        for(let j=l;j<r;j++){if(id!==runId)return;if(arr[j]<p){await swap(i,j,id);i++;}}
+        await swap(i,r,id);await quick(l,i-1,id);await quick(i+1,r,id);
+      }
+      async function merge(l,r,id){
+        if(l>=r||id!==runId)return;
+        const m=(l+r)>>1;await merge(l,m,id);await merge(m+1,r,id);
+        const tmp=[];let i=l,j=m+1;
+        while(i<=m&&j<=r)tmp.push(arr[i]<=arr[j]?arr[i++]:arr[j++]);
+        while(i<=m)tmp.push(arr[i++]); while(j<=r)tmp.push(arr[j++]);
+        for(let k=0;k<tmp.length;k++){if(id!==runId)return;arr[l+k]=tmp[k];hi=l+k;swaps++;opsEl.textContent=`${swaps} ops`;draw();await sleep(14);}
+      }
+      async function bubble(id){for(let i=0;i<N;i++)for(let j=0;j<N-i-1;j++){if(id!==runId)return;if(arr[j]>arr[j+1])await swap(j,j+1,id);}}
+      async function insertion(id){for(let i=1;i<N;i++){let j=i;while(j>0&&arr[j-1]>arr[j]){if(id!==runId)return;await swap(j-1,j,id);j--;}}}
+      document.getElementById('btn-run').addEventListener('click',async()=>{
+        if(running)return;running=true;const id=++runId;const a=document.getElementById('algo').value;
+        if(a==='quick')await quick(0,N-1,id);else if(a==='merge')await merge(0,N-1,id);else if(a==='bubble')await bubble(id);else await insertion(id);
+        if(id===runId){hi=hj=-1;running=false;draw();}
+      });
+      document.getElementById('btn-shuffle').addEventListener('click',shuffle);
+      addEventListener('resize',resize);
+      shuffle();resize();
+    })();
+  </script>
+</body>
+</html>

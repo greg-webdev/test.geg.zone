@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mandelbrot explorer — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:1080px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted)}
+    .stage{background:var(--deep);width:100%;aspect-ratio:16/10;min-height:360px}
+    canvas{width:100%;height:100%;display:block;cursor:zoom-in}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Mandelbrot explorer</span><a href="/stf/">← stuff</a></div><span id="zoom-readout" class="readout">1x</span></div>
+    <div class="stage"><canvas id="c"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-out" type="button">Zoom out</button>
+      <button id="btn-reset" type="button">Reset</button>
+      <span class="hint">Click anywhere to zoom in 2.5x</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d'),zEl=document.getElementById('zoom-readout');
+      const W=320,H=200;c.width=W;c.height=H;
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let cx=-0.5,cy=0,scale=3.2;
+      function draw(){
+        const maxIt=90+Math.min(180,Math.floor(Math.log2(3.2/scale)*14));
+        for(let y=0;y<H;y++){
+          const ci=cy+(y/H-0.5)*scale*(H/W);
+          for(let x=0;x<W;x++){
+            const cr=cx+(x/W-0.5)*scale;
+            let zr=0,zi=0,it=0;
+            while(zr*zr+zi*zi<=4&&it<maxIt){const t=zr*zr-zi*zi+cr;zi=2*zr*zi+ci;zr=t;it++;}
+            if(it===maxIt){px[y*W+x]=(255<<24)|(16<<16)|(15<<8)|15;}
+            else{
+              const t=it/maxIt;
+              const r=Math.round(20+230*Math.pow(t,0.7));
+              const g=Math.round(40+190*Math.sin(t*Math.PI));
+              const b=Math.round(80+175*(1-t));
+              px[y*W+x]=(255<<24)|(b<<16)|(g<<8)|r;
+            }
+          }
+        }
+        ctx.putImageData(img,0,0);
+        zEl.textContent=`${(3.2/scale).toFixed(1)}x`;
+      }
+      c.addEventListener('click',e=>{
+        const r=c.getBoundingClientRect();
+        cx+=((e.clientX-r.left)/r.width-0.5)*scale;
+        cy+=((e.clientY-r.top)/r.height-0.5)*scale*(H/W);
+        scale/=2.5;
+        draw();
+      });
+      document.getElementById('btn-out').addEventListener('click',()=>{scale*=2.5;draw();});
+      document.getElementById('btn-reset').addEventListener('click',()=>{cx=-0.5;cy=0;scale=3.2;draw();});
+      draw();
+    })();
+  </script>
+</body>
+</html>

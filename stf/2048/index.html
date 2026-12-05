@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2048 — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:480px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px;background:var(--deep)}
+    .tile{aspect-ratio:1/1;border-radius:8px;background:var(--raised);display:flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace;font-size:22px;font-weight:600;color:var(--text)}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>2048</span><a href="/stf/">← stuff</a></div><span id="score" style="font-family:monospace;font-size:12px;color:var(--muted)">0</span></div>
+    <div class="board" id="board"></div>
+    <div class="toolbar"><button id="btn-new" type="button">New game</button><span class="hint">Arrow keys / WASD</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const boardEl=document.getElementById('board'),scEl=document.getElementById('score');
+      let g=[],score=0;
+      const COLS={0:'#19191b',2:'#27272a',4:'#3f3f46',8:'#b45309',16:'#c2410c',32:'#dc2626',64:'#be123c',128:'#2563eb',256:'#0284c7',512:'#059669',1024:'#4cc38a',2048:'#ededed'};
+      function spawn(){const e=[];for(let i=0;i<16;i++)if(!g[i])e.push(i);if(e.length)g[e[Math.floor(Math.random()*e.length)]]=Math.random()<0.9?2:4;}
+      function init(){g=Array(16).fill(0);score=0;spawn();spawn();render();}
+      function slide(row){
+        const f=row.filter(Boolean),out=[];
+        for(let i=0;i<f.length;i++){if(f[i]===f[i+1]){out.push(f[i]*2);score+=f[i]*2;i++;}else out.push(f[i]);}
+        while(out.length<4)out.push(0);return out;
+      }
+      function move(dir){
+        const prev=g.slice();
+        for(let i=0;i<4;i++){
+          let line=[0,1,2,3].map(j=>dir<2?g[i*4+(dir===0?j:3-j)]:g[(dir===2?j:3-j)*4+i]);
+          line=slide(line);
+          for(let j=0;j<4;j++){const idx=dir<2?i*4+(dir===0?j:3-j):(dir===2?j:3-j)*4+i;g[idx]=line[j];}
+        }
+        if(g.some((v,i)=>v!==prev[i])){spawn();render();}
+      }
+      function render(){
+        boardEl.innerHTML='';scEl.textContent=String(score);
+        for(const v of g){
+          const d=document.createElement('div');d.className='tile';
+          d.style.background=COLS[v]||'#ededed';if(v===2048)d.style.color='#141415';
+          d.textContent=v||'';boardEl.appendChild(d);
+        }
+      }
+      addEventListener('keydown',e=>{
+        const d={ArrowLeft:0,a:0,ArrowRight:1,d:1,ArrowUp:2,w:2,ArrowDown:3,s:3}[e.key];
+        if(d!==undefined){e.preventDefault();move(d);}
+      });
+      document.getElementById('btn-new').addEventListener('click',init);
+      init();
+    })();
+  </script>
+</body>
+</html>

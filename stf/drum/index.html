@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drum pad — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--muted:#85858b; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{max-width:640px;margin:0 auto;padding:24px} @media(max-width:640px){.app{padding:16px}}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .pads{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px;background:var(--deep)}
+    @media(max-width:480px){.pads{grid-template-columns:repeat(2,1fr)}}
+    .pad{aspect-ratio:1/1;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--text);display:flex;flex-direction:column;justify-content:space-between;padding:12px;cursor:pointer;font-size:13px;font-weight:500;text-align:left;transition:transform 0.08s ease,background-color 0.08s ease}
+    .pad.hit{background:#4cc38a;color:#141415;transform:scale(0.96)}
+    .pad kbd{font-family:monospace;font-size:11px;opacity:.65}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Drum pad</span><a href="/stf/">← stuff</a></div><span style="font-size:12px;color:var(--muted)">Keys 1–8</span></div>
+    <div class="pads" id="pads"></div>
+  </div></div>
+  <script>
+    (function(){
+      const PADS=[
+        {name:'Kick',k:'1',f:140,end:42,d:0.18,t:'osc'},
+        {name:'Snare',k:'2',f:1800,d:0.12,t:'noise'},
+        {name:'Hat closed',k:'3',f:7500,d:0.05,t:'hp'},
+        {name:'Hat open',k:'4',f:6500,d:0.22,t:'hp'},
+        {name:'Low tom',k:'5',f:120,end:65,d:0.22,t:'osc'},
+        {name:'Mid tom',k:'6',f:190,end:95,d:0.20,t:'osc'},
+        {name:'Clap',k:'7',f:1400,d:0.14,t:'noise'},
+        {name:'Rim',k:'8',f:820,end:420,d:0.06,t:'osc'}
+      ];
+      const padsEl=document.getElementById('pads');let ac=null;const els={};
+      function hit(p){
+        if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
+        if(ac.state==='suspended')ac.resume();
+        const now=ac.currentTime;
+        if(p.t==='osc'){
+          const o=ac.createOscillator(),g=ac.createGain();
+          o.frequency.setValueAtTime(p.f,now);o.frequency.exponentialRampToValueAtTime(p.end,now+p.d*0.7);
+          g.gain.setValueAtTime(0.5,now);g.gain.exponentialRampToValueAtTime(0.001,now+p.d);
+          o.connect(g).connect(ac.destination);o.start(now);o.stop(now+p.d+0.02);
+        }else{
+          const buf=ac.createBuffer(1,ac.sampleRate*p.d,ac.sampleRate),data=buf.getChannelData(0);
+          for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+          const src=ac.createBufferSource();src.buffer=buf;
+          const f=ac.createBiquadFilter();f.type=p.t==='hp'?'highpass':'bandpass';f.frequency.value=p.f;
+          const g=ac.createGain();g.gain.setValueAtTime(0.32,now);g.gain.exponentialRampToValueAtTime(0.001,now+p.d);
+          src.connect(f).connect(g).connect(ac.destination);src.start(now);
+        }
+        els[p.k].classList.add('hit');setTimeout(()=>els[p.k].classList.remove('hit'),100);
+      }
+      for(const p of PADS){
+        const b=document.createElement('button');b.type='button';b.className='pad';
+        b.innerHTML=`<span>${p.name}</span><kbd>${p.k}</kbd>`;
+        b.addEventListener('pointerdown',()=>hit(p));
+        padsEl.appendChild(b);els[p.k]=b;
+      }
+      addEventListener('keydown',e=>{const p=PADS.find(x=>x.k===e.key);if(p&&!e.repeat)hit(p);});
+    })();
+  </script>
+</body>
+</html>
