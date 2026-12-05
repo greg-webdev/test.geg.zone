@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wind tunnel — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;image-rendering:pixelated;cursor:crosshair}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Wind tunnel</span><a href="/physics/">← physics</a></div><span class="readout">Airflow &amp; obstacles</span></div>
+    <div class="stage"><canvas id="c" width="160" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="b-clr" type="button">Clear walls</button>
+      <span class="hint">Draw obstacles in the wind stream</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const W=160,H=100,N=W*H,c=document.getElementById('c'),ctx=c.getContext('2d',{alpha:false});
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let u=new Float32Array(N),v=new Float32Array(N),u0=new Float32Array(N),v0=new Float32Array(N);
+      let dye=new Float32Array(N),d0=new Float32Array(N),wall=new Uint8Array(N),down=false;
+
+      function initFoil(){
+        wall.fill(0);
+        u.fill(1.6);
+        for(let y=36;y<=64;y++)for(let x=42;x<=58;x++){
+          if((x-50)*(x-50)+(y-50)*(y-50)<=144)wall[y*W+x]=1;
+        }
+      }
+      function advect(f,s,vx,vy){
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+          const i=y*W+x;if(wall[i]){f[i]=0;continue;}
+          let sx=Math.max(0.5,Math.min(W-1.5,x-vx[i]*0.8)),sy=Math.max(0.5,Math.min(H-1.5,y-vy[i]*0.8));
+          const x0=sx|0,y0=sy|0,tx=sx-x0,ty=sy-y0,i00=y0*W+x0;
+          f[i]=(1-ty)*((1-tx)*s[i00]+tx*s[i00+1])+ty*((1-tx)*s[i00+W]+tx*s[i00+W+1]);
+        }
+      }
+      function project(){
+        const div=u0,p=v0;div.fill(0);p.fill(0);
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!wall[i])div[i]=-0.5*(u[i+1]-u[i-1]+v[i+W]-v[i-W]);}
+        for(let k=0;k<10;k++)for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!wall[i])p[i]=(div[i]+p[i-1]+p[i+1]+p[i-W]+p[i+W])*0.25;}
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!wall[i]){u[i]-=0.5*(p[i+1]-p[i-1]);v[i]-=0.5*(p[i+W]-p[i-W]);}}
+      }
+      function loop(){
+        for(let y=2;y<H-2;y++){
+          for(let x=1;x<=3;x++){
+            const i=y*W+x;u[i]=2.2;v[i]=0;
+            if((y%7)<3)dye[i]=1.0;
+          }
+        }
+        advect(u0,u,u,v);advect(v0,v,u,v);[u,u0]=[u0,u];[v,v0]=[v0,v];
+        project();
+        advect(d0,dye,u,v);dye.set(d0);
+        for(let i=0;i<N;i++){
+          dye[i]*=0.995;
+          if(wall[i]){px[i]=(255<<24)|(75<<16)|(72<<8)|70;continue;}
+          const d=Math.min(1,dye[i]);
+          px[i]=(255<<24)|(Math.round(18+d*235)<<16)|(Math.round(16+d*200)<<8)|Math.round(15+d*110);
+        }
+        ctx.putImageData(img,0,0);requestAnimationFrame(loop);
+      }
+      function drawWall(e){
+        const r=c.getBoundingClientRect();
+        const cx=Math.floor(((e.clientX-r.left)/r.width)*W),cy=Math.floor(((e.clientY-r.top)/r.height)*H);
+        for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+          const x=cx+dx,y=cy+dy;if(x>3&&x<W-2&&y>1&&y<H-2)wall[y*W+x]=1;
+        }
+      }
+      c.addEventListener('pointerdown',e=>{down=true;c.setPointerCapture(e.pointerId);drawWall(e);});
+      c.addEventListener('pointermove',e=>{if(down)drawWall(e);});
+      addEventListener('pointerup',()=>down=false);
+      document.getElementById('b-clr').onclick=()=>{wall.fill(0);};
+      initFoil();requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

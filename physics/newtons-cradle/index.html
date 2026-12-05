@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Newton's cradle — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;cursor:grab}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Newton's cradle</span><a href="/physics/">← physics</a></div><span class="readout">Elastic momentum transfer</span></div>
+    <div class="stage"><canvas id="c" width="800" height="500"></canvas></div>
+    <div class="toolbar"><button id="b-1" type="button">Pull 1</button><button id="b-2" type="button">Pull 2</button><span class="hint">Drag any ball to release</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const c=document.getElementById('c'),ctx=c.getContext('2d');
+      const N=5,R=26,L=220,PY=80;
+      const balls=Array.from({length:N},(_,i)=>({px:400+(i-2)*(R*2),a:0,w:0}));
+      let drag=-1;
+      function pull(k){balls.forEach((b,i)=>{b.a=i<k?-0.75:0;b.w=0;});}
+      function loop(){
+        for(let sub=0;sub<4;sub++){
+          for(let i=0;i<N;i++){
+            if(i===drag)continue;
+            const b=balls[i];b.w+=(-0.012*Math.sin(b.a))*0.25;b.w*=0.9995;b.a+=b.w*0.25;
+          }
+          for(let i=0;i<N-1;i++){
+            const b1=balls[i],b2=balls[i+1];
+            const x1=b1.px+Math.sin(b1.a)*L,y1=PY+Math.cos(b1.a)*L;
+            const x2=b2.px+Math.sin(b2.a)*L,y2=PY+Math.cos(b2.a)*L;
+            const d=Math.hypot(x2-x1,y2-y1);
+            if(d<R*2&&b1.w>b2.w){
+              const tmp=b1.w;b1.w=b2.w;b2.w=tmp;
+              const ov=(R*2-d)/(2*L);b1.a-=ov;b2.a+=ov;
+            }
+          }
+        }
+        ctx.fillStyle='#0f0f10';ctx.fillRect(0,0,800,500);
+        ctx.strokeStyle='#85858b';ctx.lineWidth=1.5;
+        for(const b of balls){
+          const bx=b.px+Math.sin(b.a)*L,by=PY+Math.cos(b.a)*L;
+          ctx.beginPath();ctx.moveTo(b.px,PY);ctx.lineTo(bx,by);ctx.stroke();
+          ctx.fillStyle='#d4d4d8';ctx.beginPath();ctx.arc(bx,by,R,0,Math.PI*2);ctx.fill();
+        }
+        requestAnimationFrame(loop);
+      }
+      function pt(e){const r=c.getBoundingClientRect();return{x:((e.clientX-r.left)/r.width)*800,y:((e.clientY-r.top)/r.height)*500};}
+      c.addEventListener('pointerdown',e=>{const m=pt(e);balls.forEach((b,i)=>{const bx=b.px+Math.sin(b.a)*L,by=PY+Math.cos(b.a)*L;if(Math.hypot(m.x-bx,m.y-by)<R+8)drag=i;});});
+      c.addEventListener('pointermove',e=>{if(drag>=0){const m=pt(e);balls[drag].a=Math.max(-1.2,Math.min(1.2,Math.atan2(m.x-balls[drag].px,m.y-PY)));balls[drag].w=0;}});
+      addEventListener('pointerup',()=>drag=-1);
+      document.getElementById('b-1').onclick=()=>pull(1);
+      document.getElementById('b-2').onclick=()=>pull(2);
+      pull(1);requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smoke &amp; fluid — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;image-rendering:auto;cursor:crosshair}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Smoke &amp; fluid</span><a href="/physics/">← physics</a></div><span id="meta" class="readout">2D Navier-Stokes fluid</span></div>
+    <div class="stage"><canvas id="c" width="160" height="100"></canvas></div>
+    <div class="toolbar">
+      <button id="btn-swirl" class="primary" type="button">Add swirl</button>
+      <button id="btn-clear" type="button">Clear</button>
+      <span class="hint">Drag to inject velocity and glowing dye</span>
+    </div>
+  </div></div>
+  <script>
+    (function(){
+      const W=160,H=100,N=W*H;
+      const c=document.getElementById('c'),ctx=c.getContext('2d',{alpha:false});
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let u=new Float32Array(N),v=new Float32Array(N),u0=new Float32Array(N),v0=new Float32Array(N);
+      let dr=new Float32Array(N),dg=new Float32Array(N),db=new Float32Array(N),d0=new Float32Array(N);
+      let down=false,lx=0,ly=0,hue=0;
+
+      const idx=(x,y)=>Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x));
+      function advect(field,src,vx,vy,dt){
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+          const i=y*W+x;
+          let sx=Math.max(0.5,Math.min(W-1.5,x-vx[i]*dt));
+          let sy=Math.max(0.5,Math.min(H-1.5,y-vy[i]*dt));
+          const x0=sx|0,y0=sy|0,tx=sx-x0,ty=sy-y0;
+          const i00=y0*W+x0,i10=i00+1,i01=i00+W,i11=i01+1;
+          field[i]=(1-ty)*((1-tx)*src[i00]+tx*src[i10])+ty*((1-tx)*src[i01]+tx*src[i11]);
+        }
+      }
+      function project(){
+        const div=u0,p=v0;div.fill(0);p.fill(0);
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+          const i=y*W+x;div[i]=-0.5*(u[i+1]-u[i-1]+v[i+W]-v[i-W]);
+        }
+        for(let k=0;k<12;k++){
+          for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+            const i=y*W+x;p[i]=(div[i]+p[i-1]+p[i+1]+p[i-W]+p[i+W])*0.25;
+          }
+        }
+        for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+          const i=y*W+x;u[i]-=0.5*(p[i+1]-p[i-1]);v[i]-=0.5*(p[i+W]-p[i-W]);
+        }
+      }
+      function splat(x,y,fx,fy,r,g,b){
+        for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+          if(dx*dx+dy*dy>10)continue;
+          const i=idx(x+dx,y+dy);
+          u[i]+=fx;v[i]+=fy;dr[i]+=r;dg[i]+=g;db[i]+=b;
+        }
+      }
+      function addSwirl(){
+        for(let k=0;k<6;k++){
+          const a=(k/6)*Math.PI*2,cx=80+Math.cos(a)*28,cy=50+Math.sin(a)*20;
+          splat(cx|0,cy|0,-Math.sin(a)*14,Math.cos(a)*14,1.2*(k%2?1:0.2),0.9,1.2*(k%2?0.3:1));
+        }
+      }
+      function loop(){
+        advect(u0,u,u,v,0.8);advect(v0,v,u,v,0.8);
+        [u,u0]=[u0,u];[v,v0]=[v0,v];
+        project();
+        advect(d0,dr,u,v,0.8);dr.set(d0);
+        advect(d0,dg,u,v,0.8);dg.set(d0);
+        advect(d0,db,u,v,0.8);db.set(d0);
+        for(let i=0;i<N;i++){
+          u[i]*=0.992;v[i]*=0.992;dr[i]*=0.988;dg[i]*=0.988;db[i]*=0.988;
+          const R=Math.min(255,15+dr[i]*220)|0,G=Math.min(255,15+dg[i]*220)|0,B=Math.min(255,16+db[i]*220)|0;
+          px[i]=(255<<24)|(B<<16)|(G<<8)|R;
+        }
+        ctx.putImageData(img,0,0);
+        requestAnimationFrame(loop);
+      }
+      function pt(e){const r=c.getBoundingClientRect();return[((e.clientX-r.left)/r.width)*W,((e.clientY-r.top)/r.height)*H];}
+      c.addEventListener('pointerdown',e=>{down=true;c.setPointerCapture(e.pointerId);[lx,ly]=pt(e);});
+      c.addEventListener('pointermove',e=>{
+        if(!down)return;const[x,y]=pt(e);hue=(hue+0.04)%1;
+        const r=0.5+0.5*Math.sin(hue*6.28),g=0.5+0.5*Math.sin(hue*6.28+2.1),b=0.5+0.5*Math.sin(hue*6.28+4.2);
+        splat(x|0,y|0,(x-lx)*2.2,(y-ly)*2.2,r*1.1,g*1.1,b*1.1);lx=x;ly=y;
+      });
+      addEventListener('pointerup',()=>down=false);
+      document.getElementById('btn-swirl').onclick=addSwirl;
+      document.getElementById('btn-clear').onclick=()=>{u.fill(0);v.fill(0);dr.fill(0);dg.fill(0);db.fill(0);};
+      addSwirl();requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>
