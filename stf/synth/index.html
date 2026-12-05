@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step sequencer — geg.zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141415; --deep: #0f0f10; --panel: #19191b; --raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08); --hairline-strong: rgba(237, 237, 237, 0.16);
+      --text: #ededed; --sec: #a1a1a6; --muted: #85858b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; }
+    .app { max-width: 960px; margin: 0 auto; padding: 24px; }
+    @media (max-width: 640px) { .app { padding: 16px; } }
+    .card { background: var(--panel); border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+    .title { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+    .title a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 400; }
+    .title a:hover { color: var(--text); }
+    .grid-wrap { padding: 16px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+    .row { display: grid; grid-template-columns: 72px repeat(16, minmax(28px, 1fr)); gap: 6px; align-items: center; }
+    .row-label { font-size: 12px; color: var(--sec); }
+    .cell {
+      height: 34px; border-radius: 6px; border: 1px solid var(--hairline);
+      background: var(--deep); cursor: pointer; transition: background-color 0.1s ease, border-color 0.1s ease;
+    }
+    .cell.beat { border-color: var(--hairline-strong); }
+    .cell.on { background: #4cc38a; border-color: #4cc38a; }
+    .cell.playhead { box-shadow: inset 0 0 0 2px #ededed; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--hairline); }
+    button {
+      height: 32px; font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+      background: var(--raised); border: 1px solid var(--hairline); border-radius: 8px; padding: 0 12px; cursor: pointer;
+    }
+    button.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+    label { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sec); }
+    .bpm-val { font-family: ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; min-width: 56px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="topbar">
+        <div class="title"><span>Step sequencer</span><a href="/stf/">← stuff</a></div>
+        <span class="bpm-val" id="bpm-val">120 bpm</span>
+      </div>
+      <div class="grid-wrap" id="grid-wrap"></div>
+      <div class="toolbar">
+        <button id="btn-play" class="primary" type="button">Play</button>
+        <button id="btn-rand" type="button">Randomize</button>
+        <button id="btn-clear" type="button">Clear</button>
+        <label>Tempo <input type="range" id="bpm-rng" min="70" max="170" value="120" /></label>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const TRACKS = [
+        { name: 'Lead E5', freq: 659.25 },
+        { name: 'Lead C5', freq: 523.25 },
+        { name: 'Bass A2', freq: 110.0 },
+        { name: 'Hat', type: 'hat' },
+        { name: 'Snare', type: 'snare' },
+        { name: 'Kick', type: 'kick' }
+      ];
+      const STEPS = 16;
+      const pattern = TRACKS.map(() => new Uint8Array(STEPS));
+      // Starter beat
+      [0, 4, 8, 12].forEach((s) => pattern[5][s] = 1);
+      [4, 12].forEach((s) => pattern[4][s] = 1);
+      [0, 2, 4, 6, 8, 10, 12, 14].forEach((s) => pattern[3][s] = 1);
+      [0, 3, 8, 10].forEach((s) => pattern[2][s] = 1);
+      [0, 6, 12].forEach((s) => pattern[1][s] = 1);
+
+      const gridWrap = document.getElementById('grid-wrap');
+      const btnPlay = document.getElementById('btn-play');
+      const bpmRng = document.getElementById('bpm-rng');
+      const bpmVal = document.getElementById('bpm-val');
+      const cells = [];
+
+      let ac = null, timer = 0, step = 0, playing = false;
+
+      TRACKS.forEach((tr, r) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const lbl = document.createElement('div');
+        lbl.className = 'row-label';
+        lbl.textContent = tr.name;
+        row.appendChild(lbl);
+        cells[r] = [];
+        for (let c = 0; c < STEPS; c++) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cell' + (c % 4 === 0 ? ' beat' : '') + (pattern[r][c] ? ' on' : '');
+          btn.setAttribute('aria-label', `${tr.name} step ${c + 1}`);
+          btn.addEventListener('click', () => {
+            pattern[r][c] = pattern[r][c] ? 0 : 1;
+            btn.classList.toggle('on', Boolean(pattern[r][c]));
+          });
+          row.appendChild(btn);
+          cells[r][c] = btn;
+        }
+        gridWrap.appendChild(row);
+      });
+
+      function trigger(tr, time) {
+        if (!ac) return;
+        if (tr.type === 'kick') {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.frequency.setValueAtTime(140, time);
+          o.frequency.exponentialRampToValueAtTime(42, time + 0.12);
+          g.gain.setValueAtTime(0.6, time);
+          g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+          o.connect(g).connect(ac.destination); o.start(time); o.stop(time + 0.19);
+        } else if (tr.type === 'snare' || tr.type === 'hat') {
+          const buf = ac.createBuffer(1, ac.sampleRate * 0.1, ac.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          const src = ac.createBufferSource(); src.buffer = buf;
+          const f = ac.createBiquadFilter();
+          f.type = tr.type === 'hat' ? 'highpass' : 'bandpass';
+          f.frequency.value = tr.type === 'hat' ? 7000 : 1800;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(tr.type === 'hat' ? 0.14 : 0.28, time);
+          g.gain.exponentialRampToValueAtTime(0.001, time + (tr.type === 'hat' ? 0.05 : 0.11));
+          src.connect(f).connect(g).connect(ac.destination); src.start(time);
+        } else {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = tr.freq < 200 ? 'triangle' : 'sine';
+          o.frequency.setValueAtTime(tr.freq, time);
+          g.gain.setValueAtTime(0.18, time);
+          g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+          o.connect(g).connect(ac.destination); o.start(time); o.stop(time + 0.17);
+        }
+      }
+
+      function tick() {
+        const now = ac.currentTime;
+        for (let r = 0; r < TRACKS.length; r++) {
+          for (let c = 0; c < STEPS; c++) cells[r][c].classList.toggle('playhead', c === step);
+          if (pattern[r][step]) trigger(TRACKS[r], now);
+        }
+        step = (step + 1) % STEPS;
+      }
+
+      function startStop() {
+        if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === 'suspended') ac.resume();
+        playing = !playing;
+        btnPlay.textContent = playing ? 'Stop' : 'Play';
+        clearInterval(timer);
+        if (playing) {
+          tick();
+          timer = setInterval(tick, (60000 / Number(bpmRng.value)) / 4);
+        } else {
+          cells.flat().forEach((c) => c.classList.remove('playhead'));
+        }
+      }
+
+      btnPlay.addEventListener('click', startStop);
+      bpmRng.addEventListener('input', () => {
+        bpmVal.textContent = `${bpmRng.value} bpm`;
+        if (playing) {
+          clearInterval(timer);
+          timer = setInterval(tick, (60000 / Number(bpmRng.value)) / 4);
+        }
+      });
+      document.getElementById('btn-rand').addEventListener('click', () => {
+        for (let r = 0; r < TRACKS.length; r++) {
+          for (let c = 0; c < STEPS; c++) {
+            pattern[r][c] = Math.random() < (r === 5 ? 0.3 : 0.22) ? 1 : 0;
+            cells[r][c].classList.toggle('on', Boolean(pattern[r][c]));
+          }
+        }
+      });
+      document.getElementById('btn-clear').addEventListener('click', () => {
+        for (let r = 0; r < TRACKS.length; r++) {
+          pattern[r].fill(0);
+          for (let c = 0; c < STEPS; c++) cells[r][c].classList.remove('on');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

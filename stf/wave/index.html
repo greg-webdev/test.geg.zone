@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wave tank — geg.zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141415; --deep: #0f0f10; --panel: #19191b; --raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08); --hairline-strong: rgba(237, 237, 237, 0.16);
+      --text: #ededed; --sec: #a1a1a6; --muted: #85858b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; }
+    .app { max-width: 1080px; margin: 0 auto; padding: 24px; }
+    @media (max-width: 640px) { .app { padding: 16px; } }
+    .card { background: var(--panel); border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+    .title { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+    .title a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 400; }
+    .title a:hover { color: var(--text); }
+    .stage { background: var(--deep); width: 100%; aspect-ratio: 16 / 10; min-height: 340px; touch-action: none; }
+    canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; cursor: crosshair; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--hairline); }
+    button {
+      height: 32px; font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+      background: var(--raised); border: 1px solid var(--hairline); border-radius: 8px; padding: 0 12px; cursor: pointer;
+    }
+    button:hover { background: #2b2b2e; border-color: var(--hairline-strong); }
+    button.active { background: var(--text); border-color: var(--text); color: var(--bg); }
+    .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="topbar">
+        <div class="title"><span>Wave tank</span><a href="/stf/">← stuff</a></div>
+        <span style="font-size:12px;color:var(--muted);">2D shallow-water wave equation</span>
+      </div>
+      <div class="stage"><canvas id="wave-canvas"></canvas></div>
+      <div class="toolbar">
+        <button id="btn-ripple" class="active" type="button">Tool: ripple</button>
+        <button id="btn-wall" type="button">Tool: wall</button>
+        <button id="btn-slit" type="button">Double slit</button>
+        <button id="btn-rain" type="button">Rain: on</button>
+        <button id="btn-clear" type="button">Clear</button>
+        <span class="hint">Click or drag to create waves or walls</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const W = 200, H = 125;
+      const canvas = document.getElementById('wave-canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const img = ctx.createImageData(W, H);
+      const px = new Uint32Array(img.data.buffer);
+
+      let curr = new Float32Array(W * H);
+      let prev = new Float32Array(W * H);
+      const wall = new Uint8Array(W * H);
+      let tool = 'ripple', rain = true, drawing = false;
+
+      const btnRipple = document.getElementById('btn-ripple');
+      const btnWall = document.getElementById('btn-wall');
+      const btnRain = document.getElementById('btn-rain');
+
+      function drop(cx, cy, amp = 1.6) {
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (x > 1 && x < W - 2 && y > 1 && y < H - 2 && !wall[y * W + x]) {
+              prev[y * W + x] += amp * Math.exp(-(dx * dx + dy * dy) * 0.35);
+            }
+          }
+        }
+      }
+
+      function step() {
+        if (rain && Math.random() < 0.14) {
+          drop(4 + Math.floor(Math.random() * (W - 8)), 4 + Math.floor(Math.random() * (H - 8)), 1.3);
+        }
+        for (let y = 1; y < H - 1; y++) {
+          for (let x = 1; x < W - 1; x++) {
+            const i = y * W + x;
+            if (wall[i]) { curr[i] = 0; continue; }
+            const avg = (prev[i - 1] + prev[i + 1] + prev[i - W] + prev[i + W]) * 0.5;
+            curr[i] = (avg - curr[i]) * 0.985;
+          }
+        }
+        [prev, curr] = [curr, prev];
+      }
+
+      function render() {
+        for (let i = 0; i < W * H; i++) {
+          if (wall[i]) {
+            px[i] = (255 << 24) | (68 << 16) | (64 << 8) | 64;
+            continue;
+          }
+          const v = Math.max(-1, Math.min(1, curr[i]));
+          const r = Math.round(20 + Math.max(0, v) * 90);
+          const g = Math.round(28 + Math.max(0, v) * 165);
+          const b = Math.round(42 + Math.max(0, v) * 210);
+          px[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+
+      function loop() {
+        step();
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      function applyTool(e) {
+        const r = canvas.getBoundingClientRect();
+        const x = Math.max(1, Math.min(W - 2, Math.floor(((e.clientX - r.left) / r.width) * W)));
+        const y = Math.max(1, Math.min(H - 2, Math.floor(((e.clientY - r.top) / r.height) * H)));
+        if (tool === 'ripple') drop(x, y, 1.8);
+        else {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx, ny = y + dy;
+              if (nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1) wall[ny * W + nx] = 1;
+            }
+          }
+        }
+      }
+
+      canvas.addEventListener('pointerdown', (e) => { drawing = true; canvas.setPointerCapture(e.pointerId); applyTool(e); });
+      canvas.addEventListener('pointermove', (e) => { if (drawing) applyTool(e); });
+      canvas.addEventListener('pointerup', () => { drawing = false; });
+
+      btnRipple.addEventListener('click', () => { tool = 'ripple'; btnRipple.classList.add('active'); btnWall.classList.remove('active'); });
+      btnWall.addEventListener('click', () => { tool = 'wall'; btnWall.classList.add('active'); btnRipple.classList.remove('active'); });
+      btnRain.addEventListener('click', () => { rain = !rain; btnRain.textContent = rain ? 'Rain: on' : 'Rain: off'; });
+      document.getElementById('btn-clear').addEventListener('click', () => { curr.fill(0); prev.fill(0); wall.fill(0); });
+      document.getElementById('btn-slit').addEventListener('click', () => {
+        curr.fill(0); prev.fill(0); wall.fill(0);
+        rain = false; btnRain.textContent = 'Rain: off';
+        const wx = 80;
+        for (let y = 1; y < H - 1; y++) {
+          if ((y >= 42 && y <= 50) || (y >= 74 && y <= 82)) continue;
+          wall[y * W + wx] = 1;
+        }
+        drop(28, 62, 3.0);
+      });
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

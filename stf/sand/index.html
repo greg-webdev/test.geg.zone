@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sand &amp; Sparks — geg.zone</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #141415;
+            --surface-deep: #0f0f10;
+            --panel: #19191b;
+            --raised: #232325;
+            --hairline: rgba(237, 237, 237, 0.08);
+            --hairline-strong: rgba(237, 237, 237, 0.16);
+            --text: #ededed;
+            --text-secondary: #a1a1a6;
+            --muted: #85858b;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+
+        .app {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        @media (max-width: 640px) {
+            .app {
+                padding: 16px;
+            }
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--hairline);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--hairline);
+            flex-wrap: wrap;
+        }
+
+        .title-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .title-group a {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 400;
+            transition: color 0.15s ease;
+        }
+
+        .title-group a:hover {
+            color: var(--text);
+        }
+
+        .readouts {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .stage {
+            background: var(--surface-deep);
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            min-height: 340px;
+            position: relative;
+            touch-action: none;
+        }
+
+        #sand-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            cursor: crosshair;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 16px;
+            border-top: 1px solid var(--hairline);
+        }
+
+        .elements-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 12px 16px;
+            border-top: 1px solid var(--hairline);
+        }
+
+        button {
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            background: var(--raised);
+            border: 1px solid var(--hairline);
+            border-radius: 8px;
+            padding: 0 12px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        }
+
+        button:hover {
+            background: #2b2b2e;
+            border-color: var(--hairline-strong);
+            color: var(--text);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:focus-visible {
+            outline: 2px solid rgba(237, 237, 237, 0.35);
+            outline-offset: 2px;
+        }
+
+        button.active {
+            background: var(--text);
+            border-color: var(--text);
+            color: var(--bg);
+        }
+
+        .swatch {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            flex-shrink: 0;
+            border: 1px solid rgba(0, 0, 0, 0.25);
+        }
+
+        kbd {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 11px;
+            line-height: 16px;
+            padding: 0 4px;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.22);
+            color: inherit;
+            opacity: 0.7;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        .brush-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .brush-group input[type="range"] {
+            width: 88px;
+            accent-color: var(--text);
+            cursor: pointer;
+        }
+
+        .brush-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+            min-width: 24px;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <div class="card">
+            <div class="topbar">
+                <div class="title-group">
+                    <span>Sand &amp; sparks</span>
+                    <a href="/">geg.zone</a>
+                </div>
+                <div class="readouts">
+                    <span id="count-readout">0 cells</span>
+                    <span id="fps-readout">60 fps</span>
+                </div>
+            </div>
+
+            <div class="stage">
+                <canvas id="sand-canvas"></canvas>
+            </div>
+
+            <div class="elements-bar" id="elements-bar">
+                <button type="button" data-el="1" class="active"><span class="swatch"
+                        style="background:#e4be74"></span>Sand <kbd>1</kbd></button>
+                <button type="button" data-el="2"><span class="swatch" style="background:#4f9df5"></span>Water
+                    <kbd>2</kbd></button>
+                <button type="button" data-el="3"><span class="swatch" style="background:#7a7d87"></span>Stone
+                    <kbd>3</kbd></button>
+                <button type="button" data-el="4"><span class="swatch" style="background:#8b5e3c"></span>Wood
+                    <kbd>4</kbd></button>
+                <button type="button" data-el="5"><span class="swatch" style="background:#f26430"></span>Fire
+                    <kbd>5</kbd></button>
+                <button type="button" data-el="6"><span class="swatch" style="background:#4b4e57"></span>Powder
+                    <kbd>6</kbd></button>
+                <button type="button" data-el="7"><span class="swatch" style="background:#56d364"></span>Acid
+                    <kbd>7</kbd></button>
+                <button type="button" data-el="0"><span class="swatch" style="background:#141415"></span>Erase
+                    <kbd>0</kbd></button>
+            </div>
+
+            <div class="toolbar">
+                <button type="button" id="btn-play">Pause <kbd>Space</kbd></button>
+                <button type="button" id="btn-shake">Shake <kbd>X</kbd></button>
+                <button type="button" id="btn-demo">Demo scene</button>
+                <button type="button" id="btn-clear">Clear <kbd>C</kbd></button>
+                <div class="spacer"></div>
+                <label class="brush-group">
+                    <span>Brush</span>
+                    <input type="range" id="brush-size" min="1" max="10" value="4" />
+                    <span id="brush-val" class="brush-val">4</span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const W = 224;
+            const H = 140;
+            const EMPTY = 0;
+            const SAND = 1;
+            const WATER = 2;
+            const STONE = 3;
+            const WOOD = 4;
+            const FIRE = 5;
+            const POWDER = 6;
+            const ACID = 7;
+            const STEAM = 8;
+
+            const canvas = document.getElementById('sand-canvas');
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const imgData = ctx.createImageData(W, H);
+            const px32 = new Uint32Array(imgData.data.buffer);
+
+            const grid = new Uint8Array(W * H);
+            const life = new Uint8Array(W * H);
+            const updated = new Uint8Array(W * H);
+
+            const countEl = document.getElementById('count-readout');
+            const fpsEl = document.getElementById('fps-readout');
+            const btnPlay = document.getElementById('btn-play');
+            const btnShake = document.getElementById('btn-shake');
+            const btnDemo = document.getElementById('btn-demo');
+            const btnClear = document.getElementById('btn-clear');
+            const brushInput = document.getElementById('brush-size');
+            const brushVal = document.getElementById('brush-val');
+            const elButtons = Array.from(document.querySelectorAll('#elements-bar button'));
+
+            let activeEl = SAND;
+            let brushRadius = 4;
+            let paused = false;
+            let drawing = false;
+            let lastCell = null;
+            let frameTick = 0;
+            let fpsFrames = 0;
+            let fpsLast = performance.now();
+
+            function packABGR(r, g, b) {
+                return (255 << 24) | (b << 16) | (g << 8) | r;
+            }
+
+            const BG_COLOR = packABGR(15, 15, 16);
+
+            function colorForCell(type, l, idx) {
+                const jitter = ((idx * 37 + l * 13) & 15) - 8;
+                switch (type) {
+                    case SAND: return packABGR(228 + jitter, 190 + jitter, 116 + jitter);
+                    case WATER: return packABGR(68, 146 + ((idx + frameTick) & 7), 240);
+                    case STONE: return packABGR(116 + (jitter >> 1), 120 + (jitter >> 1), 130 + (jitter >> 1));
+                    case WOOD: return packABGR(134 + jitter, 88 + (jitter >> 1), 54 + (jitter >> 1));
+                    case FIRE: {
+                        const t = Math.min(1, l / 40);
+                        return packABGR(250, Math.round(90 + 150 * t), Math.round(25 + 60 * t * t));
+                    }
+                    case POWDER: return packABGR(72 + (jitter >> 1), 74 + (jitter >> 1), 84 + (jitter >> 1));
+                    case ACID: return packABGR(76, 208 + ((idx + frameTick) & 15), 96);
+                    case STEAM: return packABGR(160, 166, 178);
+                    default: return BG_COLOR;
+                }
+            }
+
+            function idxOf(x, y) {
+                return y * W + x;
+            }
+
+            function setCell(x, y, type) {
+                if (x < 0 || x >= W || y < 0 || y >= H) return;
+                const i = idxOf(x, y);
+                grid[i] = type;
+                if (type === FIRE) life[i] = 24 + Math.floor(Math.random() * 24);
+                else if (type === STEAM) life[i] = 45 + Math.floor(Math.random() * 35);
+                else life[i] = Math.floor(Math.random() * 16);
+            }
+
+            function swapCells(i1, i2) {
+                const t = grid[i1];
+                const l = life[i1];
+                grid[i1] = grid[i2];
+                life[i1] = life[i2];
+                grid[i2] = t;
+                life[i2] = l;
+                updated[i1] = 1;
+                updated[i2] = 1;
+            }
+
+            function paintDisc(cx, cy, type) {
+                const r = type === EMPTY ? brushRadius + 1 : brushRadius;
+                const r2 = r * r;
+                for (let dy = -r; dy <= r; dy++) {
+                    for (let dx = -r; dx <= r; dx++) {
+                        if (dx * dx + dy * dy > r2) continue;
+                        if (type !== STONE && type !== WOOD && type !== EMPTY && Math.random() < 0.28) continue;
+                        const nx = cx + dx;
+                        const ny = cy + dy;
+                        if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+                        const i = idxOf(nx, ny);
+                        if (type === EMPTY || grid[i] === EMPTY || (type === FIRE && (grid[i] === WOOD || grid[i] === POWDER))) {
+                            setCell(nx, ny, type);
+                        }
+                    }
+                }
+            }
+
+            function paintLine(x0, y0, x1, y1, type) {
+                let dx = Math.abs(x1 - x0);
+                let dy = Math.abs(y1 - y0);
+                let sx = x0 < x1 ? 1 : -1;
+                let sy = y0 < y1 ? 1 : -1;
+                let err = dx - dy;
+                while (true) {
+                    paintDisc(x0, y0, type);
+                    if (x0 === x1 && y0 === y1) break;
+                    const e2 = 2 * err;
+                    if (e2 > -dy) { err -= dy; x0 += sx; }
+                    if (e2 < dx) { err += dx; y0 += sy; }
+                }
+            }
+
+            function loadDemoScene() {
+                grid.fill(EMPTY);
+                life.fill(0);
+                // Stone funnel & basin
+                for (let x = 36; x <= 90; x++) setCell(x, 45 + Math.floor((x - 36) * 0.45), STONE);
+                for (let x = 188; x >= 134; x--) setCell(x, 45 + Math.floor((188 - x) * 0.45), STONE);
+                // Wood bridge & powder pile
+                for (let x = 76; x <= 148; x++) {
+                    setCell(x, 102, WOOD);
+                    setCell(x, 103, WOOD);
+                }
+                for (let y = 84; y < 102; y++) {
+                    for (let x = 96; x <= 128; x++) {
+                        if (Math.random() < 0.85) setCell(x, y, POWDER);
+                    }
+                }
+                // Sand & water reservoirs above
+                for (let y = 14; y < 38; y++) {
+                    for (let x = 48; x < 84; x++) setCell(x, y, SAND);
+                    for (let x = 140; x < 176; x++) setCell(x, y, WATER);
+                }
+            }
+
+            function igniteNeighbors(x, y) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const nx = x + dx;
+                        const ny = y + dy;
+                        if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+                        const ni = idxOf(nx, ny);
+                        const nt = grid[ni];
+                        if (nt === POWDER) {
+                            setCell(nx, ny, FIRE);
+                            life[ni] = 38;
+                            // Burst upward sparks
+                            if (ny > 2 && grid[idxOf(nx, ny - 2)] === EMPTY) setCell(nx, ny - 2, FIRE);
+                        } else if (nt === WOOD && Math.random() < 0.06) {
+                            setCell(nx, ny, FIRE);
+                        } else if (nt === WATER) {
+                            setCell(nx, ny, STEAM);
+                            setCell(x, y, EMPTY);
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            function stepSimulation() {
+                updated.fill(0);
+                const dirFlip = (frameTick & 1) === 0;
+
+                for (let y = H - 1; y >= 0; y--) {
+                    for (let stepX = 0; stepX < W; stepX++) {
+                        const x = dirFlip ? stepX : (W - 1 - stepX);
+                        const i = idxOf(x, y);
+                        if (updated[i]) continue;
+                        const t = grid[i];
+                        if (t === EMPTY || t === STONE || t === WOOD) continue;
+
+                        if (t === SAND || t === POWDER) {
+                            if (y + 1 < H) {
+                                const below = idxOf(x, y + 1);
+                                if (grid[below] === EMPTY || grid[below] === WATER || grid[below] === ACID) {
+                                    swapCells(i, below);
+                                    continue;
+                                }
+                                const d1 = Math.random() < 0.5 ? -1 : 1;
+                                const d2 = -d1;
+                                for (const d of [d1, d2]) {
+                                    const nx = x + d;
+                                    if (nx >= 0 && nx < W) {
+                                        const diag = idxOf(nx, y + 1);
+                                        if (grid[diag] === EMPTY || grid[diag] === WATER) {
+                                            swapCells(i, diag);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (t === WATER || t === ACID) {
+                            if (t === ACID) {
+                                let dissolved = false;
+                                const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+                                for (const [dx, dy] of dirs) {
+                                    const nx = x + dx;
+                                    const ny = y + dy;
+                                    if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+                                        const ni = idxOf(nx, ny);
+                                        const nt = grid[ni];
+                                        if ((nt === STONE || nt === WOOD || nt === SAND || nt === POWDER) && Math.random() < 0.08) {
+                                            setCell(nx, ny, EMPTY);
+                                            if (Math.random() < 0.35) {
+                                                setCell(x, y, EMPTY);
+                                                dissolved = true;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (dissolved) continue;
+                            }
+                            if (y + 1 < H && grid[idxOf(x, y + 1)] === EMPTY) {
+                                swapCells(i, idxOf(x, y + 1));
+                                continue;
+                            }
+                            const d1 = Math.random() < 0.5 ? -1 : 1;
+                            const d2 = -d1;
+                            let moved = false;
+                            if (y + 1 < H) {
+                                for (const d of [d1, d2]) {
+                                    const nx = x + d;
+                                    if (nx >= 0 && nx < W && grid[idxOf(nx, y + 1)] === EMPTY) {
+                                        swapCells(i, idxOf(nx, y + 1));
+                                        moved = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!moved) {
+                                for (const d of [d1, d2]) {
+                                    const nx = x + d;
+                                    if (nx >= 0 && nx < W && grid[idxOf(nx, y)] === EMPTY) {
+                                        swapCells(i, idxOf(nx, y));
+                                        break;
+                                    }
+                                }
+                            }
+                        } else if (t === FIRE) {
+                            if (life[i] <= 1) {
+                                grid[i] = EMPTY;
+                                continue;
+                            }
+                            life[i]--;
+                            if (igniteNeighbors(x, y)) continue;
+                            if (y > 0) {
+                                const drift = Math.floor(Math.random() * 3) - 1;
+                                const nx = Math.max(0, Math.min(W - 1, x + drift));
+                                const up = idxOf(nx, y - 1);
+                                if (grid[up] === EMPTY && Math.random() < 0.72) {
+                                    swapCells(i, up);
+                                }
+                            }
+                        } else if (t === STEAM) {
+                            if (life[i] <= 1) {
+                                grid[i] = Math.random() < 0.08 ? WATER : EMPTY;
+                                continue;
+                            }
+                            life[i]--;
+                            if (y > 0) {
+                                const drift = Math.floor(Math.random() * 3) - 1;
+                                const nx = Math.max(0, Math.min(W - 1, x + drift));
+                                const up = idxOf(nx, y - 1);
+                                if (grid[up] === EMPTY) {
+                                    swapCells(i, up);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            function render() {
+                let count = 0;
+                for (let i = 0; i < grid.length; i++) {
+                    const t = grid[i];
+                    if (t !== EMPTY) count++;
+                    px32[i] = colorForCell(t, life[i], i);
+                }
+                ctx.putImageData(imgData, 0, 0);
+                countEl.textContent = `${count} cells`;
+            }
+
+            function loop(now) {
+                frameTick++;
+                if (!paused) stepSimulation();
+                render();
+
+                fpsFrames++;
+                if (now - fpsLast >= 500) {
+                    const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+                    fpsEl.textContent = `${fps} fps`;
+                    fpsFrames = 0;
+                    fpsLast = now;
+                }
+                requestAnimationFrame(loop);
+            }
+
+            function selectElement(el) {
+                activeEl = el;
+                for (const btn of elButtons) {
+                    btn.classList.toggle('active', Number(btn.dataset.el) === el);
+                }
+            }
+
+            function eventToCell(e) {
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.floor(((e.clientX - rect.left) / rect.width) * W);
+                const y = Math.floor(((e.clientY - rect.top) / rect.height) * H);
+                return {
+                    x: Math.max(0, Math.min(W - 1, x)),
+                    y: Math.max(0, Math.min(H - 1, y))
+                };
+            }
+
+            canvas.addEventListener('pointerdown', (e) => {
+                drawing = true;
+                canvas.setPointerCapture(e.pointerId);
+                const cell = eventToCell(e);
+                lastCell = cell;
+                paintDisc(cell.x, cell.y, activeEl);
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!drawing) return;
+                const cell = eventToCell(e);
+                if (lastCell) paintLine(lastCell.x, lastCell.y, cell.x, cell.y, activeEl);
+                else paintDisc(cell.x, cell.y, activeEl);
+                lastCell = cell;
+            });
+
+            function stopDraw() {
+                drawing = false;
+                lastCell = null;
+            }
+            canvas.addEventListener('pointerup', stopDraw);
+            canvas.addEventListener('pointercancel', stopDraw);
+
+            for (const btn of elButtons) {
+                btn.addEventListener('click', () => selectElement(Number(btn.dataset.el)));
+            }
+
+            brushInput.addEventListener('input', () => {
+                brushRadius = Number(brushInput.value);
+                brushVal.textContent = String(brushRadius);
+            });
+
+            function togglePause() {
+                paused = !paused;
+                btnPlay.innerHTML = paused ? 'Play <kbd>Space</kbd>' : 'Pause <kbd>Space</kbd>';
+            }
+
+            function shakeBoard() {
+                for (let y = 4; y < H; y++) {
+                    for (let x = 0; x < W; x++) {
+                        const i = idxOf(x, y);
+                        const t = grid[i];
+                        if (t === SAND || t === POWDER || t === WATER || t === ACID) {
+                            const ny = Math.max(0, y - Math.floor(Math.random() * 14));
+                            const nx = Math.max(0, Math.min(W - 1, x + Math.floor(Math.random() * 5) - 2));
+                            const ni = idxOf(nx, ny);
+                            if (grid[ni] === EMPTY) swapCells(i, ni);
+                        }
+                    }
+                }
+            }
+
+            btnPlay.addEventListener('click', togglePause);
+            btnShake.addEventListener('click', shakeBoard);
+            btnDemo.addEventListener('click', loadDemoScene);
+            btnClear.addEventListener('click', () => { grid.fill(EMPTY); life.fill(0); });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT') return;
+                if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+                else if (e.key >= '0' && e.key <= '7') selectElement(Number(e.key));
+                else if (e.key === 'c' || e.key === 'C') { grid.fill(EMPTY); life.fill(0); }
+                else if (e.key === 'x' || e.key === 'X') shakeBoard();
+            });
+
+            loadDemoScene();
+            requestAnimationFrame(loop);
+        })();
+    </script>
+</body>
+
+</html>

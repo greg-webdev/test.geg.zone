@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbital slingshot — geg.zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141415; --deep: #0f0f10; --panel: #19191b; --raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08); --hairline-strong: rgba(237, 237, 237, 0.16);
+      --text: #ededed; --sec: #a1a1a6; --muted: #85858b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; }
+    .app { max-width: 1080px; margin: 0 auto; padding: 24px; }
+    @media (max-width: 640px) { .app { padding: 16px; } }
+    .card { background: var(--panel); border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+    .title { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+    .title a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 400; }
+    .title a:hover { color: var(--text); }
+    .readout { font-family: ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--sec); }
+    .stage { background: var(--deep); width: 100%; aspect-ratio: 16 / 10; min-height: 360px; touch-action: none; }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--hairline); }
+    button {
+      height: 32px; font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+      background: var(--raised); border: 1px solid var(--hairline); border-radius: 8px; padding: 0 12px; cursor: pointer;
+    }
+    button:hover { background: #2b2b2e; border-color: var(--hairline-strong); }
+    button.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+    .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="topbar">
+        <div class="title"><span>Orbital slingshot</span><a href="/stf/">← stuff</a></div>
+        <span id="body-count" class="readout">0 bodies</span>
+      </div>
+      <div class="stage"><canvas id="orbit-canvas"></canvas></div>
+      <div class="toolbar">
+        <button id="btn-play" class="primary" type="button">Pause</button>
+        <button id="btn-solar" type="button">Solar system</button>
+        <button id="btn-binary" type="button">Binary stars</button>
+        <button id="btn-clear" type="button">Clear</button>
+        <span class="hint">Click and drag anywhere to launch a planet</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const canvas = document.getElementById('orbit-canvas');
+      const ctx = canvas.getContext('2d');
+      const countEl = document.getElementById('body-count');
+      const btnPlay = document.getElementById('btn-play');
+      let bodies = [], running = true, drag = null;
+      const COLORS = ['#60a5fa', '#4cc38a', '#f59e0b', '#e5484d', '#a78bfa'];
+
+      function resize() {
+        const r = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(100, Math.round(r.width * dpr));
+        canvas.height = Math.max(100, Math.round(r.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function spawnSolar() {
+        const r = canvas.getBoundingClientRect();
+        const cx = r.width * 0.5, cy = r.height * 0.5;
+        bodies = [
+          { x: cx, y: cy, vx: 0, vy: 0, m: 2400, r: 16, color: '#fbbf24', fixed: true, trail: [] },
+          { x: cx + 110, y: cy, vx: 0, vy: 4.65, m: 12, r: 5, color: '#60a5fa', trail: [] },
+          { x: cx + 185, y: cy, vx: 0, vy: 3.55, m: 22, r: 7, color: '#4cc38a', trail: [] },
+          { x: cx - 260, y: cy, vx: 0, vy: -2.95, m: 18, r: 6, color: '#e5484d', trail: [] }
+        ];
+      }
+
+      function spawnBinary() {
+        const r = canvas.getBoundingClientRect();
+        const cx = r.width * 0.5, cy = r.height * 0.5;
+        bodies = [
+          { x: cx - 70, y: cy, vx: 0, vy: -2.2, m: 1500, r: 12, color: '#fbbf24', trail: [] },
+          { x: cx + 70, y: cy, vx: 0, vy: 2.2, m: 1500, r: 12, color: '#f97316', trail: [] },
+          { x: cx, y: cy - 210, vx: 3.4, vy: 0, m: 10, r: 5, color: '#60a5fa', trail: [] }
+        ];
+      }
+
+      function step() {
+        const G = 1.0, dt = 0.5;
+        for (let i = 0; i < bodies.length; i++) {
+          const a = bodies[i];
+          if (a.fixed) continue;
+          let ax = 0, ay = 0;
+          for (let j = 0; j < bodies.length; j++) {
+            if (i === j) continue;
+            const b = bodies[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const d2 = dx * dx + dy * dy + 64;
+            const f = (G * b.m) / (d2 * Math.sqrt(d2));
+            ax += dx * f; ay += dy * f;
+          }
+          a.vx += ax * dt; a.vy += ay * dt;
+        }
+        for (const b of bodies) {
+          if (b.fixed) continue;
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          b.trail.push({ x: b.x, y: b.y });
+          if (b.trail.length > 90) b.trail.shift();
+        }
+      }
+
+      function draw() {
+        const r = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, r.width, r.height);
+        for (const b of bodies) {
+          if (b.trail.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(b.trail[0].x, b.trail[0].y);
+            for (let i = 1; i < b.trail.length; i++) ctx.lineTo(b.trail[i].x, b.trail[i].y);
+            ctx.strokeStyle = b.color + '55';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (drag) {
+          ctx.strokeStyle = 'rgba(237,237,237,0.6)';
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(drag.x0, drag.y0);
+          ctx.lineTo(drag.x1, drag.y1);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        countEl.textContent = `${bodies.length} bodies`;
+      }
+
+      function loop() {
+        if (running) step();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const r = canvas.getBoundingClientRect();
+        drag = { x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const r = canvas.getBoundingClientRect();
+        drag.x1 = e.clientX - r.left; drag.y1 = e.clientY - r.top;
+      });
+      canvas.addEventListener('pointerup', () => {
+        if (!drag) return;
+        bodies.push({
+          x: drag.x0, y: drag.y0,
+          vx: (drag.x0 - drag.x1) * 0.05, vy: (drag.y0 - drag.y1) * 0.05,
+          m: 15, r: 5.5,
+          color: COLORS[bodies.length % COLORS.length],
+          trail: []
+        });
+        drag = null;
+      });
+
+      btnPlay.addEventListener('click', () => { running = !running; btnPlay.textContent = running ? 'Pause' : 'Play'; });
+      document.getElementById('btn-solar').addEventListener('click', spawnSolar);
+      document.getElementById('btn-binary').addEventListener('click', spawnBinary);
+      document.getElementById('btn-clear').addEventListener('click', () => { bodies = []; });
+      window.addEventListener('resize', resize);
+
+      resize();
+      spawnSolar();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
