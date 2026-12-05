@@ -15,10 +15,18 @@
       <filter id="rb-text-morph-filter">
         <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 255 -110" />
       </filter>
-      <filter id="liquid-glass-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-        <feImage id="lg-disp-img" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="disp" />
-        <feDisplacementMap id="lg-disp-map" in="SourceGraphic" in2="disp" scale="24" xChannelSelector="R" yChannelSelector="G" result="refracted" />
-        <feImage id="lg-spec-img" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="spec" />
+      <filter id="liquid-glass-filter" filterUnits="userSpaceOnUse" x="0" y="0" width="268" height="320" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.2" result="soft" />
+        <feImage id="lg-disp-img" x="0" y="0" width="268" height="320" preserveAspectRatio="none" result="disp" />
+        <feDisplacementMap in="soft" in2="disp" scale="48" xChannelSelector="R" yChannelSelector="G" result="dispR" />
+        <feDisplacementMap in="soft" in2="disp" scale="55" xChannelSelector="R" yChannelSelector="G" result="dispG" />
+        <feDisplacementMap in="soft" in2="disp" scale="62" xChannelSelector="R" yChannelSelector="G" result="dispB" />
+        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rOnly" />
+        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gOnly" />
+        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bOnly" />
+        <feBlend in="rOnly" in2="gOnly" mode="screen" result="rg" />
+        <feBlend in="rg" in2="bOnly" mode="screen" result="refracted" />
+        <feImage id="lg-spec-img" x="0" y="0" width="268" height="320" preserveAspectRatio="none" result="spec" />
         <feBlend in="refracted" in2="spec" mode="screen" />
       </filter>
     </defs>

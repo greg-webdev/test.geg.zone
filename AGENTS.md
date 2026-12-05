@@ -10,7 +10,7 @@
 
 ## Build & deploy invariants
 - **Pipeline order**: run `scripts/site-build.js` in order — generate `sitemap` and `aboutrepo` before `inject`; inject the Global Runtime before encrypting Protected Pages; run `clean` last (it removes `scripts/`).
-- **Protected Pages**: opt in with the `// protected-content` marker. Credentials come from `PROTECTED_CREDS` (never committed). Keep Protected Pages out of `sitemap.xml` and `sitemap.html`.
+- **Protected Pages**: opt in with the `// protected-content` marker or place files under `encrypted/`. Credentials come from `PROTECTED_CREDS` (or fallback defaults in `scripts/protect-content.js`). Keep Protected Pages out of `sitemap.xml` and `sitemap.html`.
 - **Single-file tools**: standalone pages (`urler.html`, `color/`, `favicone/`) stay self-contained HTML with HTTPS-only `src=` assets and valid inline JS syntax. Shared UI (`404.html` and the Access Gate Error Screen) and oversized pages (`index.html`) may use native CSS/ESM assets per ADR-0001.
 
 ## Interaction

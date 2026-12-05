@@ -65,9 +65,12 @@
   const preloadDoneImg = new Image();
   preloadDoneImg.src = '/login1.png';
 
-  // Clear auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+  // Clear auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R / Ctrl+F5 / Shift+F5)
   window.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
+    const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+    const isHardR = isCtrlOrMeta && e.shiftKey && (e.key === 'r' || e.key === 'R');
+    const isHardF5 = (e.ctrlKey || e.shiftKey) && e.key === 'F5';
+    if (isHardR || isHardF5) {
       clearSavedSession(window.sessionStorage, window.localStorage);
     }
   }, true);

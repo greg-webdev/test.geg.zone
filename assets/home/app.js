@@ -483,7 +483,12 @@ resetAllBtn.addEventListener('click', () => {
     strokeTextEl.appendChild(ts);
     return ts;
   });
-  fillTextEl.textContent = TEXT;
+  Array.from(TEXT, (ch) => {
+    const ts = document.createElementNS(SVG_NS, 'tspan');
+    ts.textContent = ch;
+    fillTextEl.appendChild(ts);
+    return ts;
+  });
 
   let box = null;
   let currentFontSize = 128;
@@ -1173,20 +1178,28 @@ if (colorTypeBtn) {
   });
 })();
 
-// Liquid Glass (Snell's-law squircle bezel displacement + specular rim)
+// Liquid Glass (Snell's-law squircle bezel displacement + chromatic dispersion + specular rim)
 let glassEnabled = true;
 let lastGlassSize = '';
 const glassToggleBtn = document.getElementById('glass-toggle');
+const lgFilterEl = document.getElementById('liquid-glass-filter');
 const lgDispImg = document.getElementById('lg-disp-img');
 const lgSpecImg = document.getElementById('lg-spec-img');
 
 function updateLiquidGlassFilter() {
-  if (!glassEnabled || !lgDispImg || !lgSpecImg) return;
-  const w = Math.max(160, Math.round(settingsPanel.offsetWidth || 280));
-  const h = Math.max(120, Math.round(settingsPanel.offsetHeight || 260));
+  if (!glassEnabled || !lgFilterEl || !lgDispImg || !lgSpecImg) return;
+  const w = Math.max(160, Math.round(settingsPanel.offsetWidth || 268));
+  const h = Math.max(120, Math.round(settingsPanel.offsetHeight || 320));
   const key = `${w}x${h}`;
   if (key === lastGlassSize) return;
   lastGlassSize = key;
+
+  lgFilterEl.setAttribute('width', String(w));
+  lgFilterEl.setAttribute('height', String(h));
+  lgDispImg.setAttribute('width', String(w));
+  lgDispImg.setAttribute('height', String(h));
+  lgSpecImg.setAttribute('width', String(w));
+  lgSpecImg.setAttribute('height', String(h));
 
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = w;
@@ -1200,13 +1213,17 @@ function updateLiquidGlassFilter() {
   const sCtx = specCanvas.getContext('2d');
   const sImg = sCtx.createImageData(w, h);
 
-  const radius = 14;
-  const bezel = 22;
+  const radius = 18;
+  const bezel = 34;
   const halfW = w * 0.5;
   const halfH = h * 0.5;
   const innerW = halfW - radius;
   const innerH = halfH - radius;
   const nRatio = 1 / 1.5;
+
+  const vecX = new Float32Array(w * h);
+  const vecY = new Float32Array(w * h);
+  let maxMag = 1e-4;
 
   for (let y = 0; y < h; y++) {
     const py = y + 0.5 - halfH;
@@ -1219,9 +1236,8 @@ function updateLiquidGlassFilter() {
       const outLen = Math.hypot(qx, qy);
       const dist = outLen + Math.min(Math.max(ax, ay), 0) - radius;
 
-      const idx = (y * w + x) * 4;
-      let r = 128;
-      let g = 128;
+      const pIdx = y * w + x;
+      const idx = pIdx * 4;
       let specAlpha = 0;
 
       if (dist <= 0) {
@@ -1241,23 +1257,28 @@ function updateLiquidGlassFilter() {
           const u = depth / bezel;
           const oneMinusU = 1 - u;
           const sq = 1 - Math.pow(oneMinusU, 4);
-          const slope = Math.min(2.5, (4 * Math.pow(oneMinusU, 3)) / (4 * Math.pow(Math.max(sq, 1e-3), 0.75)));
+          const slope = Math.min(3.5, (4 * Math.pow(oneMinusU, 3)) / (4 * Math.pow(Math.max(sq, 1e-3), 0.75)));
           const mag = (slope * (1 - nRatio)) / Math.sqrt(1 + slope * slope);
-          r = Math.max(0, Math.min(255, Math.round(128 - nx * mag * 127)));
-          g = Math.max(0, Math.min(255, Math.round(128 - ny * mag * 127)));
+          const vx = -nx * mag;
+          const vy = -ny * mag;
+          vecX[pIdx] = vx;
+          vecY[pIdx] = vy;
+          const m = Math.hypot(vx, vy);
+          if (m > maxMag) maxMag = m;
+        } else {
+          // Subtle interior liquid lens ripple
+          const vx = Math.sin((x / w) * Math.PI * 2) * 0.04;
+          const vy = Math.cos((y / h) * Math.PI * 2) * 0.04;
+          vecX[pIdx] = vx;
+          vecY[pIdx] = vy;
         }
 
-        if (depth < 3.0) {
-          const rim = 1 - depth / 3.0;
+        if (depth < 4.0) {
+          const rim = 1 - depth / 4.0;
           const lightDot = Math.max(0, -(nx * 0.707 + ny * 0.707));
-          specAlpha = Math.round(rim * (0.14 + 0.48 * lightDot) * 255);
+          specAlpha = Math.round(rim * (0.20 + 0.62 * lightDot) * 255);
         }
       }
-
-      dImg.data[idx] = r;
-      dImg.data[idx + 1] = g;
-      dImg.data[idx + 2] = 128;
-      dImg.data[idx + 3] = 255;
 
       sImg.data[idx] = 255;
       sImg.data[idx + 1] = 255;
@@ -1266,11 +1287,31 @@ function updateLiquidGlassFilter() {
     }
   }
 
+  for (let i = 0; i < w * h; i++) {
+    const idx = i * 4;
+    const dx = vecX[i] / maxMag;
+    const dy = vecY[i] / maxMag;
+    dImg.data[idx] = Math.max(0, Math.min(255, Math.round(128 + dx * 127)));
+    dImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127)));
+    dImg.data[idx + 2] = 128;
+    dImg.data[idx + 3] = 255;
+  }
+
   dCtx.putImageData(dImg, 0, 0);
   sCtx.putImageData(sImg, 0, 0);
   lgDispImg.setAttribute('href', dispCanvas.toDataURL('image/png'));
   lgSpecImg.setAttribute('href', specCanvas.toDataURL('image/png'));
 }
+
+settingsPanel.addEventListener('pointermove', (e) => {
+  if (!glassEnabled) return;
+  const rect = settingsPanel.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const mx = ((e.clientX - rect.left) / rect.width) * 100;
+  const my = ((e.clientY - rect.top) / rect.height) * 100;
+  settingsPanel.style.setProperty('--lg-mx', `${mx.toFixed(1)}%`);
+  settingsPanel.style.setProperty('--lg-my', `${my.toFixed(1)}%`);
+});
 
 if (glassToggleBtn) {
   glassToggleBtn.addEventListener('click', () => {

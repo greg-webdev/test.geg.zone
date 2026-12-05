@@ -3,6 +3,7 @@ const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 const {
+  VALID_CREDS,
   parseCredentials,
   isProtectedContent,
   isAlreadyProtected,
@@ -366,12 +367,9 @@ function injectAndProtect({
     }
 
     if (needs401) {
-      if (parseCredentials(credentials).length > 0) {
-        next = wrapWith401Gate(next, credentials);
-        protectedCount++;
-      } else {
-        console.warn(`[GLOBAL] Skipping 401 gate for ${path.relative(rootDir, file)}: PROTECTED_CREDS is not set`);
-      }
+      const effectiveCreds = parseCredentials(credentials).length > 0 ? credentials : VALID_CREDS;
+      next = wrapWith401Gate(next, effectiveCreds);
+      protectedCount++;
     }
 
     fs.writeFileSync(file, next, 'utf8');

@@ -9,6 +9,23 @@ const PROTECTED_PAYLOAD_MARKER = '__PROTECTED_PAYLOAD__';
 const ACCESS_GATE_TEMPLATE_PATH = path.join(__dirname, 'access-gate.html');
 const ACCESS_GATE_SCRIPT_PATH = path.join(__dirname, 'access-gate.js');
 
+const VALID_CREDS = ['geg:iamgeger'];
+
+function addValidCred(user, pass) {
+  const entry = pass !== undefined ? `${user}:${pass}` : String(user || '');
+  if (!entry || !entry.includes(':')) {
+    throw new Error('Invalid credential format; expected addValidCred(user, pass) or "user:pass"');
+  }
+  if (!VALID_CREDS.includes(entry)) {
+    VALID_CREDS.push(entry);
+  }
+  return VALID_CREDS;
+}
+
+addValidCred('cl', '1212');
+addValidCred('GrumpyPants', 'GrumpyPants');
+addValidCred('sanjit', '1212');
+
 function formatCred({ user, pass }) {
   return `${user}\0${pass}`;
 }
@@ -211,6 +228,8 @@ function wrapWith401Gate(rawHtml, credentials) {
 
 module.exports = {
   PROTECTED_PAYLOAD_MARKER,
+  VALID_CREDS,
+  addValidCred,
   parseCredentials,
   isProtectedContent,
   isAlreadyProtected,

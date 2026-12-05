@@ -357,23 +357,54 @@ nav a.solo-centered:hover {
   backdrop-filter: blur(8px);
 }
 .settings-panel.liquid-glass {
-  background: rgba(15, 15, 18, 0.34);
-  border-color: rgba(255, 255, 255, 0.22);
-  border-radius: 14px;
-  -webkit-backdrop-filter: blur(14px) saturate(1.45);
-  backdrop-filter: url(#liquid-glass-filter) blur(6px) saturate(1.45);
+  position: relative;
+  overflow: hidden;
+  background: rgba(15, 15, 20, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(12px) saturate(1.65);
+  backdrop-filter: url(#liquid-glass-filter) saturate(1.65) contrast(1.06);
   box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+    0 18px 42px rgba(0, 0, 0, 0.45),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.14),
+    inset 1px 0 1px rgba(255, 255, 255, 0.18);
+  transform-origin: bottom right;
+}
+.settings-panel.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    180px circle at var(--lg-mx, 28%) var(--lg-my, 18%),
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0.04) 45%,
+    transparent 72%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  transition: opacity 0.2s ease;
+}
+.settings-panel.liquid-glass > * {
+  position: relative;
+  z-index: 1;
+}
+.settings-panel.liquid-glass.open {
+  animation: liquidGlassPop 0.34s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+@keyframes liquidGlassPop {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 html.light .settings-panel.liquid-glass {
-  background: rgba(255, 255, 255, 0.36);
-  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 14px 34px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+    0 16px 38px rgba(15, 23, 42, 0.16),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.45);
 }
 .settings-panel.open {
   display: flex;
