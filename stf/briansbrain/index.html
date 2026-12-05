@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brian's brain — geg.zone</title>
+  <style>
+    :root { --bg:#141415;--deep:#0f0f10;--panel:#19191b;--raised:#232325;--line:rgba(237,237,237,0.08);--text:#ededed;--sec:#a1a1a6;--muted:#85858b; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Inter",-apple-system,sans-serif;font-size:14px}
+    .app{width:100vw;height:100vh;display:flex;flex-direction:column}
+    .card{width:100%;height:100%;background:var(--panel);display:flex;flex-direction:column}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+    .title{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+    .title a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:400} .title a:hover{color:var(--text)}
+    .readout{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--sec)}
+    .stage{flex:1;min-height:0;background:var(--deep);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+    canvas{display:block;image-rendering:pixelated;cursor:crosshair}
+    .toolbar{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+    button{height:32px;font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer}
+    .hint{font-size:12px;color:var(--muted);margin-left:auto}
+    .card:fullscreen{width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <div class="app"><div class="card">
+    <div class="topbar"><div class="title"><span>Brian's brain</span><a href="/stf/">← stuff</a></div><span class="readout">3-state cellular automaton</span></div>
+    <div class="stage"><canvas id="c" width="160" height="100"></canvas></div>
+    <div class="toolbar"><button id="b-rnd" type="button">Randomize</button><span class="hint">Click or drag to spark cells</span></div>
+  </div></div>
+  <script>
+    (function(){
+      const W=160,H=100,c=document.getElementById('c'),ctx=c.getContext('2d',{alpha:false});
+      const img=ctx.createImageData(W,H),px=new Uint32Array(img.data.buffer);
+      let g=new Uint8Array(W*H),n=new Uint8Array(W*H),down=false;
+      function init(){for(let i=0;i<g.length;i++)g[i]=Math.random()<0.15?1:0;}
+      function loop(){
+        for(let y=0;y<H;y++){
+          const ym=((y-1+H)%H)*W,y0=y*W,yp=((y+1)%H)*W;
+          for(let x=0;x<W;x++){
+            const xm=(x-1+W)%W,xp=(x+1)%W,i=y0+x,st=g[i];
+            if(st===1)n[i]=2;
+            else if(st===2)n[i]=0;
+            else{
+              let cnt=0;
+              if(g[ym+xm]===1)cnt++;if(g[ym+x]===1)cnt++;if(g[ym+xp]===1)cnt++;
+              if(g[y0+xm]===1)cnt++;if(g[y0+xp]===1)cnt++;
+              if(g[yp+xm]===1)cnt++;if(g[yp+x]===1)cnt++;if(g[yp+xp]===1)cnt++;
+              n[i]=cnt===2?1:0;
+            }
+          }
+        }
+        [g,n]=[n,g];
+        for(let i=0;i<g.length;i++){
+          px[i]=g[i]===1?(255<<24)|(255<<16)|(245<<8)|235:(g[i]===2?(255<<24)|(230<<16)|(130<<8)|45:(255<<24)|(16<<16)|(15<<8)|15);
+        }
+        ctx.putImageData(img,0,0);requestAnimationFrame(loop);
+      }
+      function spark(e){const r=c.getBoundingClientRect(),cx=Math.floor(((e.clientX-r.left)/r.width)*W),cy=Math.floor(((e.clientY-r.top)/r.height)*H);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)g[((cy+dy+H)%H)*W+((cx+dx+W)%W)]=1;}
+      c.addEventListener('pointerdown',e=>{down=true;spark(e);});c.addEventListener('pointermove',e=>{if(down)spark(e);});addEventListener('pointerup',()=>down=false);
+      document.getElementById('b-rnd').onclick=init;
+      init();requestAnimationFrame(loop);
+    })();
+  </script>
+  <script>(function(){const s=document.querySelector(".stage"),c=s&&s.querySelector("canvas[width][height]");if(!s||!c)return;const bw=Number(c.getAttribute("width")),bh=Number(c.getAttribute("height"));if(!bw||!bh)return;function fit(){const r=s.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/bw,r.height/bh);c.style.width=Math.floor(bw*k)+"px";c.style.height=Math.floor(bh*k)+"px";}new ResizeObserver(fit).observe(s);addEventListener("resize",fit);fit();})();</script>
+  <script>(function(){const tb=document.querySelector(".topbar"),card=document.querySelector(".card");if(!tb||!card||document.getElementById("btn-fs"))return;const b=document.createElement("button");b.id="btn-fs";b.type="button";b.textContent="Fullscreen";b.style.cssText="height:28px;font-size:12px;padding:0 10px;border-radius:6px;background:var(--raised,#232325);color:var(--text,#ededed);border:1px solid var(--line,rgba(237,237,237,0.12));cursor:pointer;margin-left:8px";b.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(card.requestFullscreen)card.requestFullscreen();};document.addEventListener("fullscreenchange",()=>{b.textContent=document.fullscreenElement?"Exit":"Fullscreen";});tb.appendChild(b);})();</script>
+</body>
+</html>
