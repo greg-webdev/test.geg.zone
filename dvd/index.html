@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GEG DVD</title>
+  <style>
+    :root {
+      --bg: #141416;
+      --surface: #1a1a1d;
+      --surface-hover: #212125;
+      --border: #2c2c30;
+      --text-primary: #e4e4e7;
+      --text-muted: #888888;
+      --text-bright: #ffffff;
+      --link-color: #a1a1aa;
+      --code-bg: #121214;
+      --preview-bg: #181818;
+    }
+
+    body.light-mode {
+      --bg: #f4f4f6;
+      --surface: #ffffff;
+      --surface-hover: #f9f9fb;
+      --border: #dcdce0;
+      --text-primary: #18181b;
+      --text-muted: #71717a;
+      --text-bright: #09090b;
+      --link-color: #52525b;
+      --code-bg: #f1f1f4;
+      --preview-bg: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 20px 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--link-color);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--text-bright);
+    }
+
+    #flash-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 9999;
+      transition: none;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .text-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 4px 6px;
+      transition: color 0.15s ease;
+      user-select: none;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    .text-btn:hover {
+      color: var(--text-bright);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) minmax(360px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .snippet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .snippet-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 14px 16px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+    }
+
+    .snippet-card:hover,
+    .snippet-card.active {
+      background-color: var(--surface-hover);
+      border-color: #4a4a52;
+    }
+
+    body.light-mode .snippet-card:hover,
+    body.light-mode .snippet-card.active {
+      border-color: #9e9ea7;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .code-block {
+      display: block;
+      width: 100%;
+      background-color: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 10px 12px;
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-all;
+      overflow-x: auto;
+    }
+
+    .preview-pane {
+      position: sticky;
+      top: 20px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 14px 16px;
+      height: calc(100vh - 96px);
+      min-height: 420px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .preview-label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .viewport-wrapper {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      background-color: var(--preview-bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    #preview-frame {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border: none;
+      transform-origin: 0 0;
+      background-color: transparent;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 12px;
+      }
+
+      .workspace {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .preview-pane {
+        top: 12px;
+        height: calc(100vh - 76px);
+        padding: 10px;
+      }
+
+      .snippet-card {
+        padding: 10px 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="flash-overlay" aria-hidden="true"></div>
+
+  <div class="container">
+    <header>
+      <div class="brand">GEG DVD</div>
+      <div class="header-actions">
+        <a href="https://geg.zone/html" target="_blank" rel="noopener noreferrer" class="text-btn">html executor</a>
+        <button id="theme-btn" class="text-btn" type="button">light mode</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="snippet-list" id="snippet-list"></section>
+
+      <aside class="preview-pane">
+        <div class="preview-header">
+          <span class="preview-label" id="preview-title">GEG DVD WITH SLIDER</span>
+        </div>
+        <div class="viewport-wrapper" id="viewport-wrapper">
+          <iframe id="preview-frame" title="Live DVD Snippet Preview"></iframe>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const SNIPPETS = [
+      {
+        title: "GEG DVD WITH SLIDER",
+        code: `<title>DVD</title><input type=range max=300 value=150 oninput=a.scrollAmount=b.scrollAmount=value><marquee id=a behavior=alternate direction=up height=600 scrollamount=150><marquee id=b behavior=alternate scrollamount=150>DVD`
+      },
+      {
+        title: "GEG DVD MINIMAL CODE",
+        code: `<marquee behavior="alternate" direction="up" height="600px"><marquee behavior="alternate" direction="left">DVD`
+      },
+      {
+        title: "GEG DVD WITH TITLE AND SPEED ADJST",
+        code: `<marquee behavior="alternate" direction="up" height="600px" scrollamount="150"><marquee behavior="alternate" direction="left" scrollamount="150">DVD</marquee></marquee><title>DVD</title>`
+      },
+      {
+        title: "GEG DVD AI 1st",
+        code: `<body style=margin:0;background:#181818><b id=d style="position:fixed;color:#fff;font:40px sans-serif">DVD</b><script>x=y=0,a=b=3;setInterval('d.style.translate=\`\${x+=a=x<0|x+75>innerWidth?-a:a}px \${y+=b=y<0|y+45>innerHeight?-b:b}px\`',16)<\/script>`
+      },
+      {
+        title: "GEG DVD AI 2nd",
+        code: `<body bgcolor=#181818 text=#fff><b id=d style=position:fixed>DVD<script>x=y=0,a=b=3;setInterval('d.style.translate=\`\${x+=a=x<0|x+34>innerWidth?-a:a}px \${y+=b=y<0|y+18>innerHeight?-b:b}px\`',16)<\/script>`
+      }
+    ];
+
+    const snippetListEl = document.getElementById("snippet-list");
+    const previewFrame = document.getElementById("preview-frame");
+    const previewTitle = document.getElementById("preview-title");
+    const viewportWrapper = document.getElementById("viewport-wrapper");
+    let activeIndex = -1;
+
+    function updatePreviewScale() {
+      const wrapperWidth = viewportWrapper.clientWidth;
+      const wrapperHeight = viewportWrapper.clientHeight;
+      if (!wrapperWidth || !wrapperHeight) return;
+
+      const virtualHeight = 640;
+      const scale = wrapperHeight / virtualHeight;
+      const virtualWidth = Math.max(320, Math.round(wrapperWidth / scale));
+
+      previewFrame.style.width = `${virtualWidth}px`;
+      previewFrame.style.height = `${virtualHeight}px`;
+      previewFrame.style.transform = `scale(${scale})`;
+    }
+
+    const resizeObserver = new ResizeObserver(() => updatePreviewScale());
+    resizeObserver.observe(viewportWrapper);
+    window.addEventListener("resize", updatePreviewScale);
+
+    function activatePreview(index) {
+      if (activeIndex === index) return;
+      activeIndex = index;
+
+      document.querySelectorAll(".snippet-card").forEach((card, idx) => {
+        card.classList.toggle("active", idx === index);
+      });
+
+      const item = SNIPPETS[index];
+      previewTitle.textContent = item.title;
+
+      const needsDefaultForeground = !item.code.includes("bgcolor") && !item.code.includes("background");
+      const isLight = document.body.classList.contains("light-mode");
+      const fgColor = isLight ? "#18181b" : "#e4e4e7";
+      const baseStyle = needsDefaultForeground
+        ? `<style>html,body{color:${fgColor};font-family:sans-serif;margin:0;overflow:hidden;}</style>`
+        : "";
+
+      previewFrame.srcdoc = baseStyle + item.code;
+    }
+
+    async function copySnippet(text, btnEl) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        btnEl.textContent = "copied";
+        clearTimeout(btnEl._resetTimer);
+        btnEl._resetTimer = setTimeout(() => {
+          btnEl.textContent = "copy";
+        }, 1400);
+      } catch (err) {
+        btnEl.textContent = "failed";
+        setTimeout(() => {
+          btnEl.textContent = "copy";
+        }, 1400);
+      }
+    }
+
+    SNIPPETS.forEach((snippet, index) => {
+      const card = document.createElement("article");
+      card.className = "snippet-card";
+
+      const header = document.createElement("div");
+      header.className = "card-header";
+
+      const title = document.createElement("span");
+      title.className = "card-title";
+      title.textContent = snippet.title;
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "text-btn";
+      copyBtn.textContent = "copy";
+      copyBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copySnippet(snippet.code, copyBtn);
+      });
+
+      header.appendChild(title);
+      header.appendChild(copyBtn);
+
+      const codeEl = document.createElement("code");
+      codeEl.className = "code-block";
+      codeEl.textContent = snippet.code;
+
+      card.appendChild(header);
+      card.appendChild(codeEl);
+
+      card.addEventListener("mouseenter", () => activatePreview(index));
+      card.addEventListener("click", () => activatePreview(index));
+
+      snippetListEl.appendChild(card);
+    });
+
+    updatePreviewScale();
+    activatePreview(0);
+
+    const themeBtn = document.getElementById("theme-btn");
+    const flashOverlay = document.getElementById("flash-overlay");
+    let confirmPending = false;
+    let isTransitioning = false;
+    let confirmResetTimer = null;
+
+    function getDefaultLabel() {
+      return document.body.classList.contains("light-mode") ? "dark mode" : "light mode";
+    }
+
+    themeBtn.addEventListener("click", () => {
+      if (isTransitioning) return;
+
+      if (!confirmPending) {
+        confirmPending = true;
+        themeBtn.textContent = "are you sure?";
+        clearTimeout(confirmResetTimer);
+        confirmResetTimer = setTimeout(() => {
+          if (confirmPending && !isTransitioning) {
+            confirmPending = false;
+            themeBtn.textContent = getDefaultLabel();
+          }
+        }, 4000);
+        return;
+      }
+
+      clearTimeout(confirmResetTimer);
+      confirmPending = false;
+      isTransitioning = true;
+
+      const goingToLight = !document.body.classList.contains("light-mode");
+      flashOverlay.style.backgroundColor = goingToLight ? "#ffffff" : "#000000";
+
+      setTimeout(() => {
+        flashOverlay.style.transition = "none";
+        flashOverlay.style.opacity = "1";
+
+        setTimeout(() => {
+          document.body.classList.toggle("light-mode", goingToLight);
+          themeBtn.textContent = getDefaultLabel();
+
+          const currentIdx = activeIndex;
+          activeIndex = -1;
+          activatePreview(currentIdx >= 0 ? currentIdx : 0);
+
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              flashOverlay.style.transition = "opacity 4000ms linear";
+              flashOverlay.style.opacity = "0";
+            });
+          });
+
+          setTimeout(() => {
+            isTransitioning = false;
+          }, 4000);
+        }, 1000);
+      }, 500);
+    });
+  </script>
+</body>
+</html>
