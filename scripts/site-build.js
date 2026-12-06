@@ -22,6 +22,7 @@ const DEFAULT_IGNORE_DIRS = new Set([
   'node_modules',
   'scripts',
   'tests',
+  'tools',
   'dist',
   'build'
 ]);
@@ -36,6 +37,7 @@ const DEV_PATHS_TO_CLEAN = [
   '.agents',
   'scripts',
   'tests',
+  'tools',
   'docs',
   'AGENTS.md',
   'GLOSSARY.md',

@@ -7,6 +7,7 @@
 ## Environment & verification
 - Contributors use both macOS and Windows with different local toolsets (no `mise` or `node_modules` required). Keep developer-run scripts and test commands on Node.js standard libraries; GitHub Actions deploy workflows may use whatever Linux/CI tooling they need.
 - Run the test suite before finishing changes: `node --test tests/*.test.js`
+- Preview the built site locally (including Protected Pages & Access Gates) without mutating source files: `node tools/preview.js [--port 8000]` (builds into `.site-dist/`, uses `PROTECTED_CREDS` or `VALID_CREDS` fallback)
 
 ## Build & deploy invariants
 - **Pipeline order**: run `scripts/site-build.js` in order — generate `sitemap` and `aboutrepo` before `inject`; inject the Global Runtime before encrypting Protected Pages; run `clean` last (it removes `scripts/`).
