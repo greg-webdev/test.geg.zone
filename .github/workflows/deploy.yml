@@ -14,133 +14,10 @@ concurrency:
 
 jobs:
   # =========================================================
-  # STAGE 1: Fast-Track Changed Files & Deploy Immediately
-  # =========================================================
-  fast-deploy-changed:
-    name: Fast-Track Changed Files
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.fast_deployment.outputs.page_url }}
-    outputs:
-      has_changes: ${{ steps.diff.outputs.has_changes }}
-      fast_deployed: ${{ steps.check_live.outputs.has_live }}
-    steps:
-      - name: Checkout Current Source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: src
-
-      - name: Detect Changed Files
-        id: diff
-        working-directory: src
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-          CURRENT_SHA: ${{ github.sha }}
-        run: |
-          BASE_REF=""
-          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-            BASE_REF="$BEFORE_SHA"
-          elif git rev-parse HEAD~1 >/dev/null 2>&1; then
-            BASE_REF="HEAD~1"
-          fi
-
-          if [ -n "$BASE_REF" ]; then
-            git diff --name-only --diff-filter=ACMR "$BASE_REF" "$CURRENT_SHA" > ../changed.txt
-            git diff --name-only --diff-filter=D "$BASE_REF" "$CURRENT_SHA" > ../deleted.txt
-          else
-            find . -maxdepth 3 -not -path '*/.*' -type f | sed 's|^\./||' > ../changed.txt
-            touch ../deleted.txt
-          fi
-
-          if [ -s ../changed.txt ] || [ -s ../deleted.txt ]; then
-            echo "has_changes=true" >> $GITHUB_OUTPUT
-          else
-            echo "has_changes=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Checkout Previous Live Snapshot (gh-pages)
-        if: steps.diff.outputs.has_changes == 'true'
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: gh-pages
-          path: live
-
-      - name: Patch Live Snapshot with Changed Files
-        id: check_live
-        if: steps.diff.outputs.has_changes == 'true'
-        env:
-          PROTECTED_CREDS: ${{ secrets.PROTECTED_CREDS }}
-        run: |
-          # If gh-pages doesn't exist yet, fall back to Stage 2 full build
-          if [ ! -d "live" ] || [ -z "$(ls -A live 2>/dev/null)" ]; then
-            echo "has_live=false" >> $GITHUB_OUTPUT
-            echo "No previous snapshot found; skipping fast-track."
-            exit 0
-          fi
-
-          echo "has_live=true" >> $GITHUB_OUTPUT
-
-          # Remove deleted files from live snapshot
-          while IFS= read -r file; do
-            [ -n "$file" ] && rm -rf "live/$file"
-          done < deleted.txt
-
-          # Copy new/modified files (including encrypted/ & headered files) into delta
-          mkdir -p delta
-          while IFS= read -r file; do
-            if [ -n "$file" ] && [ -f "src/$file" ]; then
-              mkdir -p "delta/$(dirname "$file")"
-              cp "src/$file" "delta/$file"
-            fi
-          done < changed.txt
-
-          # If Global Runtime or Protected Page scripts changed, refresh all source HTML files in delta
-          if grep -qE '^scripts/' changed.txt; then
-            (cd src && find . -type f -name '*.html' -not -path './.git/*' -not -path './.agents/*' -not -path './scripts/*' -not -path './tests/*' | sed 's|^\./||') | while IFS= read -r html_file; do
-              mkdir -p "delta/$(dirname "$html_file")"
-              cp "src/$html_file" "delta/$html_file"
-            done
-          fi
-
-          # Inject globals into changed HTML files only
-          node src/scripts/site-build.js inject --root delta
-
-          # Merge processed changed files into live snapshot & strip dev files via site-build
-          cp -r delta/. live/
-          node src/scripts/site-build.js clean --root live
-
-      - name: Setup Pages Target (Fast-Track)
-        if: steps.check_live.outputs.has_live == 'true'
-        uses: actions/configure-pages@v5
-
-      - name: Bundle Fast-Track Site
-        if: steps.check_live.outputs.has_live == 'true'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          name: github-pages-fast
-          path: live
-
-      - name: Publish Changed Files Live
-        if: steps.check_live.outputs.has_live == 'true'
-        id: fast_deployment
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-fast
-
-  # =========================================================
-  # STAGE 2: Full Audits, Sitemap & AboutRepo
+  # STAGE 1: Full Audits, Sitemap & AboutRepo
   # =========================================================
   build-sitemap:
     name: Build Sitemap & Index
-    needs: fast-deploy-changed
-    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
@@ -160,8 +37,6 @@ jobs:
 
   site-audit:
     name: HTML, Security & Payload Audit
-    needs: fast-deploy-changed
-    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
@@ -179,8 +54,6 @@ jobs:
 
   build-aboutrepo:
     name: Build About Repo Page
-    needs: fast-deploy-changed
-    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source with Full History

@@ -6,10 +6,10 @@
   <title>GEG DVD</title>
   <style>
     :root {
-      --bg: #141416;
-      --surface: #1a1a1d;
-      --surface-hover: #212125;
-      --border: #2c2c30;
+      --bg: #161618;
+      --surface: #1e1e21;
+      --surface-hover: #242428;
+      --border: #2e2e33;
       --text-primary: #e4e4e7;
       --text-muted: #888888;
       --text-bright: #ffffff;
@@ -114,7 +114,7 @@
 
     .workspace {
       display: grid;
-      grid-template-columns: minmax(320px, 1fr) minmax(360px, 1fr);
+      grid-template-columns: 1fr 1fr;
       gap: 20px;
       align-items: start;
     }
@@ -252,7 +252,7 @@
 
   <div class="container">
     <header>
-      <div class="brand">GEG DVD</div>
+    <div class="brand">DVD Snippets</div>
       <div class="header-actions">
         <a href="https://geg.zone/html" target="_blank" rel="noopener noreferrer" class="text-btn">html executor</a>
         <button id="theme-btn" class="text-btn" type="button">light mode</button>
@@ -284,6 +284,10 @@
         code: `<marquee behavior="alternate" direction="up" height="600px"><marquee behavior="alternate" direction="left">DVD`
       },
       {
+            title: "GEG MORE MINIMAL DVD",
+            code: `<marquee behavior=alternate direction=up height=100%><marquee behavior=alternate>DVD`
+        },
+        {
         title: "GEG DVD WITH TITLE AND SPEED ADJST",
         code: `<marquee behavior="alternate" direction="up" height="600px" scrollamount="150"><marquee behavior="alternate" direction="left" scrollamount="150">DVD</marquee></marquee><title>DVD</title>`
       },
@@ -308,9 +312,9 @@
       const wrapperHeight = viewportWrapper.clientHeight;
       if (!wrapperWidth || !wrapperHeight) return;
 
-      const virtualHeight = 640;
-      const scale = wrapperHeight / virtualHeight;
-      const virtualWidth = Math.max(320, Math.round(wrapperWidth / scale));
+        const virtualWidth = 1280;
+        const scale = wrapperWidth / virtualWidth;
+        const virtualHeight = Math.max(400, Math.round(wrapperHeight / scale));
 
       previewFrame.style.width = `${virtualWidth}px`;
       previewFrame.style.height = `${virtualHeight}px`;
@@ -336,7 +340,7 @@
       const isLight = document.body.classList.contains("light-mode");
       const fgColor = isLight ? "#18181b" : "#e4e4e7";
       const baseStyle = needsDefaultForeground
-        ? `<style>html,body{color:${fgColor};font-family:sans-serif;margin:0;overflow:hidden;}</style>`
+          ? `<style>html,body{height:100%;color:${fgColor};font-family:sans-serif;margin:0;overflow:hidden;}</style>`
         : "";
 
       previewFrame.srcdoc = baseStyle + item.code;
@@ -392,12 +396,14 @@
       header.appendChild(title);
       header.appendChild(copyBtn);
 
+        const preEl = document.createElement("pre");
       const codeEl = document.createElement("code");
       codeEl.className = "code-block";
       codeEl.textContent = snippet.code;
+        preEl.appendChild(codeEl);
 
       card.appendChild(header);
-      card.appendChild(codeEl);
+        card.appendChild(preEl);
 
       card.addEventListener("mouseenter", () => activatePreview(index));
       card.addEventListener("click", () => activatePreview(index));
