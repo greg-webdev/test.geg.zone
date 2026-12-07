@@ -1,0 +1,2966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gegos // tty1</title>
+  <style>
+    /* Reset and strictly minimalist text-only styling */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background-color: #121213;
+      color: #c8c8cc;
+      font-family: 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
+      font-size: 14px;
+      line-height: 1.45;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Fullscreen terminal viewport */
+    #terminal {
+      width: 100vw;
+      height: 100vh;
+      padding: 20px 24px 48px 24px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      word-wrap: break-word;
+      white-space: pre-wrap;
+      cursor: text;
+      scrollbar-width: thin;
+      scrollbar-color: #2a2a2e #121213;
+    }
+
+    #terminal::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    #terminal::-webkit-scrollbar-track {
+      background: #121213;
+    }
+
+    #terminal::-webkit-scrollbar-thumb {
+      background-color: #2a2a2e;
+      border-radius: 2px;
+    }
+
+    /* Log line variations */
+    .line {
+      min-height: 1.45em;
+      color: #c8c8cc;
+    }
+
+    .line-dim {
+      color: #6c6c73;
+    }
+
+    .line-bright {
+      color: #eeeeee;
+    }
+
+    .line-ok {
+      color: #8ab89f;
+    }
+
+    .line-warn {
+      color: #c9b47c;
+    }
+
+    .line-err {
+      color: #c97c7c;
+    }
+
+    .line-dir {
+      color: #8ea9c4;
+    }
+
+    /* Subtle text-only controls (no borders, no rings, smooth hover) */
+    .text-control {
+      background: transparent;
+      border: none;
+      outline: none;
+      box-shadow: none;
+      color: #727278;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: color 0.18s ease;
+      padding: 2px 4px;
+      border-radius: 2px;
+    }
+
+    .text-control:hover,
+    .text-control:focus {
+      color: #ffffff;
+      outline: none;
+    }
+
+    /* Minimal links darker than surrounding text with no underscores */
+    a, .text-link {
+      color: #727278;
+      text-decoration: none;
+      transition: color 0.18s ease;
+      cursor: pointer;
+    }
+
+    a:hover, .text-link:hover {
+      color: #ffffff;
+      text-decoration: none;
+    }
+
+    /* Top-right floating skip/reboot controls */
+    #top-controls {
+      position: fixed;
+      top: 16px;
+      right: 22px;
+      z-index: 10;
+      display: flex;
+      gap: 14px;
+    }
+
+    /* Active prompt line */
+    #prompt-row {
+      display: none;
+      align-items: baseline;
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+
+    #prompt-label {
+      color: #8e8e96;
+      white-space: pre;
+      user-select: none;
+    }
+
+    #input-display {
+      color: #eeeeee;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* Blinking block cursor */
+    #cursor {
+      display: inline-block;
+      width: 8px;
+      height: 15px;
+      background-color: #c8c8cc;
+      vertical-align: text-bottom;
+      margin-left: 1px;
+      animation: blink 1.05s steps(1, end) infinite;
+    }
+
+    #cursor.typing {
+      animation: none;
+      opacity: 1;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Offscreen input for reliable keyboard & mobile input handling */
+    #hidden-input {
+      position: fixed;
+      top: -100px;
+      left: -100px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: transparent;
+    }
+
+    /* Centered power-on standby state when halted */
+    #halted-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background-color: #121213;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    /* Fullscreen text-only nano editor overlay */
+    #nano-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background-color: #121213;
+      color: #c8c8cc;
+      flex-direction: column;
+      z-index: 15;
+      padding: 12px 20px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    #nano-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: #242429;
+      color: #eeeeee;
+      padding: 3px 10px;
+      margin-bottom: 8px;
+      border-radius: 2px;
+      user-select: none;
+    }
+
+    #nano-editor-wrap {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    #nano-gutter {
+      color: #55555c;
+      text-align: right;
+      padding-right: 12px;
+      user-select: none;
+      overflow: hidden;
+      line-height: 1.45;
+      white-space: pre;
+    }
+
+    #nano-textarea {
+      flex: 1;
+      background: transparent;
+      color: #e4e4e7;
+      border: none;
+      outline: none;
+      resize: none;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      white-space: pre;
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #2a2a2e #121213;
+    }
+
+    #nano-status {
+      min-height: 1.45em;
+      text-align: center;
+      color: #c9b47c;
+      margin: 6px 0;
+      user-select: none;
+    }
+
+    #nano-prompt-bar {
+      display: none;
+      align-items: center;
+      background-color: #242429;
+      color: #eeeeee;
+      padding: 3px 10px;
+      margin-bottom: 6px;
+      border-radius: 2px;
+    }
+
+    #nano-prompt-label {
+      white-space: pre;
+      color: #eeeeee;
+    }
+
+    #nano-prompt-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    #nano-shortcuts {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px 16px;
+      user-select: none;
+      padding-top: 4px;
+    }
+
+    .nano-key-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #8e8e96;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .nano-key-item:hover {
+      color: #ffffff;
+    }
+
+    .nano-key-badge {
+      background-color: #242429;
+      color: #eeeeee;
+      padding: 0 4px;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top-right subtle text-only controls -->
+  <div id="top-controls">
+    <button id="skip-btn" class="text-control" type="button">skip</button>
+    <button id="reboot-top-btn" class="text-control" type="button" style="display: none;">reboot</button>
+  </div>
+
+  <!-- Main fullscreen terminal canvas -->
+  <div id="terminal" role="log" aria-live="polite">
+    <div id="output"></div>
+
+    <!-- Interactive login & shell prompt -->
+    <div id="prompt-row">
+      <span id="prompt-label"></span><span id="input-display"></span><span id="cursor"></span>
+    </div>
+  </div>
+
+  <!-- Sleek dark standby state with centered power on control -->
+  <div id="halted-controls">
+    <button id="power-on-btn" class="text-control" type="button">power on</button>
+  </div>
+
+  <!-- Fullscreen text-only nano editor -->
+  <div id="nano-overlay" aria-label="GNU nano text editor">
+    <div id="nano-header">
+      <span>GNU nano 7.2</span>
+      <span id="nano-filename">New Buffer</span>
+      <span id="nano-modified"></span>
+    </div>
+    <div id="nano-editor-wrap">
+      <div id="nano-gutter">1</div>
+      <textarea id="nano-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+    <div id="nano-status"></div>
+    <div id="nano-prompt-bar">
+      <span id="nano-prompt-label"></span>
+      <input id="nano-prompt-input" type="text" spellcheck="false" autocomplete="off" />
+    </div>
+    <div id="nano-shortcuts">
+      <div class="nano-key-item" data-nano-cmd="save"><span class="nano-key-badge">^O</span> Write Out</div>
+      <div class="nano-key-item" data-nano-cmd="search"><span class="nano-key-badge">^W</span> Where Is</div>
+      <div class="nano-key-item" data-nano-cmd="cut"><span class="nano-key-badge">^K</span> Cut Text</div>
+      <div class="nano-key-item" data-nano-cmd="pos"><span class="nano-key-badge">^C</span> Cur Pos</div>
+      <div class="nano-key-item" data-nano-cmd="exit"><span class="nano-key-badge">^X</span> Exit</div>
+      <div class="nano-key-item" data-nano-cmd="uncut"><span class="nano-key-badge">^U</span> Uncut Text</div>
+      <div class="nano-key-item" data-nano-cmd="top"><span class="nano-key-badge">^Y</span> Top</div>
+      <div class="nano-key-item" data-nano-cmd="bottom"><span class="nano-key-badge">^V</span> Bottom</div>
+    </div>
+  </div>
+
+  <!-- Hidden text input for keystrokes, paste, and mobile keyboards -->
+  <input id="hidden-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    (function () {
+      'use strict';
+
+      // Backend initialization
+      const defaultFirebaseConfig = {
+        apiKey: "AIzaSyDenXeINnIs26RDevg7orMkIiBErI1wmFI",
+        authDomain: "gimkit01.firebaseapp.com",
+        projectId: "gimkit01",
+        storageBucket: "gimkit01.firebasestorage.app",
+        messagingSenderId: "182095229306",
+        appId: "1:182095229306:web:6676465b209236e63ca6c3"
+      };
+
+      const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+        ? JSON.parse(__firebase_config)
+        : defaultFirebaseConfig;
+
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'gegos-tty1';
+
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      // DOM Element References
+      const terminalEl = document.getElementById('terminal');
+      const outputEl = document.getElementById('output');
+      const promptRowEl = document.getElementById('prompt-row');
+      const promptLabelEl = document.getElementById('prompt-label');
+      const inputDisplayEl = document.getElementById('input-display');
+      const cursorEl = document.getElementById('cursor');
+      const hiddenInputEl = document.getElementById('hidden-input');
+      const skipBtn = document.getElementById('skip-btn');
+      const rebootTopBtn = document.getElementById('reboot-top-btn');
+      const haltedControlsEl = document.getElementById('halted-controls');
+      const powerOnBtn = document.getElementById('power-on-btn');
+
+      // Nano DOM References
+      const nanoOverlayEl = document.getElementById('nano-overlay');
+      const nanoFilenameEl = document.getElementById('nano-filename');
+      const nanoModifiedEl = document.getElementById('nano-modified');
+      const nanoGutterEl = document.getElementById('nano-gutter');
+      const nanoTextareaEl = document.getElementById('nano-textarea');
+      const nanoStatusEl = document.getElementById('nano-status');
+      const nanoPromptBarEl = document.getElementById('nano-prompt-bar');
+      const nanoPromptLabelEl = document.getElementById('nano-prompt-label');
+      const nanoPromptInputEl = document.getElementById('nano-prompt-input');
+
+      // System State
+      let state = 'PRE_BOOT'; // 'PRE_BOOT' | 'BOOTING' | 'LOGIN_USER' | 'LOGIN_PASS' | 'AUTH_WAIT' | 'RUNNING' | 'NANO' | 'SHUTTING_DOWN' | 'HALTED'
+      let bootTimers = [];
+      let bootStartTime = Date.now();
+      let currentPath = ['home', 'geg'];
+      let pendingUsername = '';
+      let commandHistory = [];
+      let historyIndex = -1;
+      let cursorTypingTimer = null;
+      let cachedBootLines = [];
+
+      // Typewriter Queue State (1ms per 5 characters, 15ms per newline post-boot)
+      let printQueue = [];
+      let isPrintingQueue = false;
+      let activePrintLineEl = null;
+
+      // Virtual Filesystem State (unmounted until login as geg)
+      let vfs = null;
+      let vfsMounted = false;
+      let userUid = null;
+      let persistentSyncEnabled = false;
+
+      // Nano Editor State
+      let nanoState = {
+        targetPath: null,
+        displayName: '',
+        isModified: false,
+        cutBuffer: '',
+        promptMode: null, // null | 'SAVE_PATH' | 'EXIT_CONFIRM' | 'SEARCH'
+        lastSearch: ''
+      };
+
+      function createDefaultFilesystem() {
+        return {
+          type: 'dir',
+          children: {
+            home: {
+              type: 'dir',
+              children: {
+                geg: {
+                  type: 'dir',
+                  children: {
+                    'readme.txt': {
+                      type: 'file',
+                      content: 'gegos tty1 persistent workspace (4.9EB NVMe volume).\nAll files and directories created here are saved automatically.\nType "help" for available commands or "nano readme.txt" to edit.'
+                    },
+                    'notes.md': {
+                      type: 'file',
+                      content: '# System Notes\n- Kernel: 6.8.0-gegos x86_64\n- Storage: /dev/nvme0n1p2 (4.9EB)\n- Boot units: 500 initialized\n- Editor: GNU nano 7.2'
+                    },
+                    projects: {
+                      type: 'dir',
+                      children: {
+                        'init.sh': {
+                          type: 'file',
+                          content: '#!/bin/sh\necho "gegos environment ready."'
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            etc: {
+              type: 'dir',
+              children: {
+                hostname: {
+                  type: 'file',
+                  content: 'gegos'
+                },
+                motd: {
+                  type: 'file',
+                  content: 'Welcome to gegos 4.2.0-tty (x86_64).'
+                }
+              }
+            },
+            var: {
+              type: 'dir',
+              children: {
+                log: {
+                  type: 'dir',
+                  children: {
+                    'boot.log': {
+                      type: 'file',
+                      content: 'Use "dmesg" to inspect the full 500-line kernel & unit log.'
+                    }
+                  }
+                }
+              }
+            }
+          }
+        };
+      }
+
+      function getVfsDocRef(uid) {
+        return doc(db, 'artifacts', appId, 'users', uid, 'filesystem', 'root');
+      }
+
+      async function mountRootFilesystem() {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          userUid = auth.currentUser ? auth.currentUser.uid : null;
+          if (!userUid) {
+            throw new Error('Authentication did not return a valid UID.');
+          }
+
+          const ref = getVfsDocRef(userUid);
+          const snap = await getDoc(ref);
+
+          if (snap.exists() && snap.data() && snap.data().treeJson) {
+            vfs = JSON.parse(snap.data().treeJson);
+          } else {
+            vfs = createDefaultFilesystem();
+            await setDoc(ref, {
+              owner: 'geg',
+              treeJson: JSON.stringify(vfs),
+              updatedAt: Date.now()
+            });
+          }
+
+          vfsMounted = true;
+          persistentSyncEnabled = true;
+          return true;
+        } catch (err) {
+          // Fallback to local memory VFS if offline or rules block
+          vfs = createDefaultFilesystem();
+          vfsMounted = true;
+          persistentSyncEnabled = false;
+          return false;
+        }
+      }
+
+      async function saveRootFilesystem() {
+        if (!vfsMounted || !vfs) return;
+        if (!persistentSyncEnabled || !userUid) return;
+        try {
+          const ref = getVfsDocRef(userUid);
+          await setDoc(ref, {
+            owner: 'geg',
+            treeJson: JSON.stringify(vfs),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          // Keep in-memory state intact even if storage write fails
+        }
+      }
+
+      function unmountRootFilesystem() {
+        vfs = null;
+        vfsMounted = false;
+        userUid = null;
+        persistentSyncEnabled = false;
+      }
+
+      // Timer & Screen Helpers
+      function scheduleTimeout(fn, delay) {
+        const id = setTimeout(() => {
+          bootTimers = bootTimers.filter((t) => t !== id);
+          fn();
+        }, delay);
+        bootTimers.push(id);
+        return id;
+      }
+
+      function clearAllTimers() {
+        bootTimers.forEach((id) => clearTimeout(id));
+        bootTimers = [];
+        printQueue = [];
+        isPrintingQueue = false;
+        activePrintLineEl = null;
+      }
+
+      function clearScreen() {
+        outputEl.innerHTML = '';
+      }
+
+      function scrollToBottom() {
+        terminalEl.scrollTop = terminalEl.scrollHeight;
+      }
+
+      function focusInput() {
+        if (state === 'NANO') {
+          if (nanoState.promptMode) {
+            nanoPromptInputEl.focus({ preventScroll: true });
+          } else {
+            nanoTextareaEl.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (state === 'PRE_BOOT' || state === 'LOGIN_USER' || state === 'LOGIN_PASS' || state === 'RUNNING') {
+          hiddenInputEl.focus({ preventScroll: true });
+        }
+      }
+
+      function syncInputDisplay() {
+        if (state === 'PRE_BOOT' || state === 'LOGIN_PASS') {
+          inputDisplayEl.textContent = '';
+        } else {
+          inputDisplayEl.textContent = hiddenInputEl.value;
+        }
+        cursorEl.classList.add('typing');
+        clearTimeout(cursorTypingTimer);
+        cursorTypingTimer = setTimeout(() => {
+          cursorEl.classList.remove('typing');
+        }, 450);
+        scrollToBottom();
+      }
+
+      function formatPromptPath() {
+        if (currentPath.length === 0) return '/';
+        if (currentPath.length === 2 && currentPath[0] === 'home' && currentPath[1] === 'geg') {
+          return '~';
+        }
+        if (currentPath.length > 2 && currentPath[0] === 'home' && currentPath[1] === 'geg') {
+          return '~/' + currentPath.slice(2).join('/');
+        }
+        return '/' + currentPath.join('/');
+      }
+
+      function updatePromptLabel() {
+        if (state === 'PRE_BOOT') {
+          promptLabelEl.textContent = 'Press [ENTER] To Boot ';
+        } else if (state === 'LOGIN_USER') {
+          promptLabelEl.textContent = 'gegos login: ';
+        } else if (state === 'LOGIN_PASS') {
+          promptLabelEl.textContent = 'Password: ';
+        } else if (state === 'RUNNING') {
+          promptLabelEl.textContent = `geg@gegos:${formatPromptPath()}$ `;
+        }
+      }
+
+      function showInteractivePrompt() {
+        updatePromptLabel();
+        hiddenInputEl.value = '';
+        inputDisplayEl.textContent = '';
+        promptRowEl.style.display = 'flex';
+        focusInput();
+        scrollToBottom();
+      }
+
+      function hidePrompt() {
+        promptRowEl.style.display = 'none';
+        hiddenInputEl.value = '';
+        inputDisplayEl.textContent = '';
+      }
+
+      // Generate exactly 500 unique boot lines with [  OK  ] and randomly spaced [FAILED] entries
+      function buildBootLines() {
+        const lines = [];
+        const usedLogStrings = new Set();
+
+        function pushUnique(text, cls) {
+          let candidate = text;
+          let attempt = 1;
+          while (usedLogStrings.has(candidate)) {
+            attempt++;
+            candidate = `${text} (slot #${attempt})`;
+          }
+          usedLogStrings.add(candidate);
+          lines.push({ text: candidate, cls });
+        }
+
+        // 1. Early Kernel & Hardware Initialization
+        const earlyKernel = [
+          { text: 'gegos bootloader v2.14.0 (x86_64-efi)', cls: 'line-dim' },
+          { text: 'Loading kernel image /boot/vmlinuz-6.8.0-gegos ...', cls: 'line' },
+          { text: 'Loading initial ramdisk /boot/initramfs-6.8.0-gegos.img ...', cls: 'line' },
+          { text: '[    0.000000] Linux version 6.8.0-gegos (gcc 13.2.0) #1 SMP PREEMPT_DYNAMIC', cls: 'line-dim' },
+          { text: '[    0.004112] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-gegos root=/dev/nvme0n1p2 ro quiet', cls: 'line-dim' },
+          { text: '[    0.012804] x86/fpu: Supporting XSAVE feature 0x001: x87 floating point registers', cls: 'line-dim' },
+          { text: '[    0.019330] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable', cls: 'line-dim' },
+          { text: '[    0.025918] NX (Execute Disable) protection: active', cls: 'line-dim' },
+          { text: '[    0.031044] DMI: GEGOS Virtual Platform /tty-node-01, BIOS 1.16.0', cls: 'line-dim' },
+          { text: '[    0.048772] smpboot: Allowing 8 CPUs, 0 hotplug CPUs', cls: 'line' },
+          { text: '[    0.062190] Memory: 8142848K/8388608K available (14336K kernel code, 2184K rwdata)', cls: 'line' },
+          { text: '[    0.089411] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x2e2049d3e54', cls: 'line-dim' },
+          { text: '[    0.114023] PCI: Using configuration type 1 for base access', cls: 'line-dim' },
+          { text: '[    0.148905] ACPI: Core revision 20230628', cls: 'line' },
+          { text: '[    0.192440] nvme nvme0: pci function 0000:00:04.0', cls: 'line' },
+          { text: '[    0.203815] nvme0n1: detected 4.9EB (5387481497600000000 bytes) NVMe namespace', cls: 'line' },
+          { text: '[    0.215602] nvme0n1: p1 p2 (4.9EB) p3', cls: 'line' },
+          { text: '[    0.248119] EXT4-fs (nvme0n1p2): mounted 4.9EB filesystem with ordered data mode.', cls: 'line' },
+          { text: '[    0.279550] systemd[1]: systemd 255.4-1gegos running in system mode (+PAM +AUDIT +SELINUX)', cls: 'line-bright' },
+          { text: '[    0.294008] systemd[1]: Detected architecture x86-64.', cls: 'line-dim' },
+          { text: '[    0.308112] systemd[1]: Set hostname to <gegos>.', cls: 'line' }
+        ];
+
+        earlyKernel.forEach((item) => pushUnique(item.text, item.cls));
+
+        // 2. Named Core Systemd Units
+        const coreUnits = [
+          'Journal Service', 'Create Static Device Nodes in /dev', 'Rule-based Manager for Device Events and Files',
+          'Remount Root and Kernel File Systems', 'Load Kernel Modules', 'Apply Kernel Variables',
+          'Coldplug All udev Devices', 'Flush Journal to Persistent Storage', 'Create Volatile Files and Directories',
+          'Network Time Synchronization', 'Update UTMP about System Boot/Shutdown', 'Network Configuration',
+          'Network Name Resolution', 'D-Bus System Message Bus', 'User Login Management',
+          'Permit User Sessions', 'OpenSSH Server Daemon', 'Getty on tty1',
+          'Cryptographic Keyring Daemon', 'ACPI Event Daemon', 'Thermal Management Daemon',
+          'IRQ Balance Daemon', 'Audit Security Daemon', 'AppArmor Initialization',
+          'Virtual Filesystem Bridge', 'Filesystem Journal Sync Worker', 'TTY1 Console Multiplexer',
+          'PCIe Root Port Controller', 'NVMe I/O Queue Scheduler', 'Memory Compaction Worker'
+        ];
+
+        coreUnits.forEach((unit) => {
+          pushUnique(`[  OK  ] Started ${unit}.`, 'line-ok');
+        });
+
+        // 3. Unique subsystem probes & systemd services up to 500 total lines
+        // Randomly spaced [FAILED] entries
+        const failedUnits = [
+          'Legacy Floppy Disk Controller Probe',
+          'Bluetooth RFCOMM Socket Listener',
+          'iSCSI Initiator Target Discovery',
+          'Remote NFSv4 Lock Manager Daemon',
+          'Deprecated IPMI Watchdog Timer',
+          'Secondary Swap Partition /dev/nvme0n1p4',
+          'Hardware RNG Entropy Pool Fallback',
+          'Avahi mDNS/DNS-SD Zeroconf Stack',
+          'ModemManager Cellular Baseband Service',
+          'CUPS Print Spooler Socket Activation',
+          'RAID Metadata Array Resync Worker',
+          'Telemetry Crash Dump Collector',
+          'SmartCard PKCS#11 Reader Daemon',
+          'ACPI Battery Thermal Zone Sensor #3',
+          'Parallel Port lp0 Character Driver',
+          'InfiniBand RDMA Subnet Manager',
+          'Virtual Tape Library SCSI Bridge',
+          'Legacy OSS Audio Emulation Layer',
+          'External Thunderbolt Security Policy',
+          'FibreChannel HBA Link Negotiation'
+        ];
+
+        let failedIdx = 0;
+        let nextFailureAt = lines.length + 14 + Math.floor(Math.random() * 22);
+
+        const subsystems = [
+          (i) => `[  OK  ] Initialized PCIe device 0000:${String(Math.floor(i / 32)).padStart(2, '0')}:${String(i % 32).padStart(2, '0')}.${i % 8} bus bridge.`,
+          (i) => `[  OK  ] Reached target Slice /system/worker-pool-${100 + i}.slice.`,
+          (i) => `[  OK  ] Mounted Virtual Memory Page Frame Pool #${1024 + i} (0x${(0x100000 + i * 0x1000).toString(16)}).`,
+          (i) => `[  OK  ] Started Kernel Worker Thread kworker/u16:${i}-events_unbound.`,
+          (i) => `[  OK  ] Verified cryptographic signature for module gegos_mod_${String(i).padStart(4, '0')}.ko.`,
+          (i) => `[  OK  ] Registered character device node /dev/ttyS${i} (major 4, minor ${64 + i}).`,
+          (i) => `[  OK  ] Activated systemd unit gegos-svc-${String(i).padStart(4, '0')}.service.`,
+          (i) => `[  OK  ] Bound IRQ vector ${32 + (i % 200)} to CPU core #${i % 8} (affinity 0x${(1 << (i % 8)).toString(16).padStart(2, '0')}).`,
+          (i) => `[  OK  ] Calibrated ACPI thermal sensor zone_${i} (nominal 34.${i % 9}C).`,
+          (i) => `[  OK  ] Attached cgroup v2 controller /sys/fs/cgroup/system.slice/unit-${i}.scope.`,
+          (i) => `[  OK  ] Loaded BPF syscall filter program #${400 + i} into netns-init.`,
+          (i) => `[  OK  ] Synchronized block device queue nvme0n1-q${i} (depth 128).`
+        ];
+
+        let seq = 1;
+        while (lines.length < 498) {
+          if (lines.length >= nextFailureAt) {
+            const failName = failedUnits[failedIdx % failedUnits.length];
+            const suffix = failedIdx >= failedUnits.length ? ` (instance #${Math.floor(failedIdx / failedUnits.length) + 1})` : '';
+            pushUnique(`[FAILED] Failed to start ${failName}${suffix}.`, 'line-err');
+            failedIdx++;
+            // Randomize spacing between failures (12 to 44 lines apart)
+            nextFailureAt = lines.length + 12 + Math.floor(Math.random() * 33);
+            continue;
+          }
+
+          const generator = subsystems[seq % subsystems.length];
+          pushUnique(generator(seq), 'line-ok');
+          seq++;
+        }
+
+        // Final two target lines to reach 500
+        pushUnique('[  OK  ] Reached target Multi-User System.', 'line-ok');
+        pushUnique('[  OK  ] Reached target Graphical / TTY Console Interface.', 'line-ok');
+
+        return lines;
+      }
+
+      // Randomized inter-line delay during boot
+      function getRandomizedBootLineDelay() {
+        const roll = Math.random();
+        if (roll < 0.65) {
+          return 3 + Math.floor(Math.random() * 10);
+        } else if (roll < 0.92) {
+          return 18 + Math.floor(Math.random() * 32);
+        } else {
+          return 55 + Math.floor(Math.random() * 55);
+        }
+      }
+
+      // Post-boot typewriter output queue: 1ms per 5 characters, 15ms per newline
+      function printLine(text = '', className = 'line') {
+        if (state === 'BOOTING') {
+          const div = document.createElement('div');
+          div.className = `line ${className}`.trim();
+          div.textContent = text;
+          outputEl.appendChild(div);
+          scrollToBottom();
+          return;
+        }
+
+        printQueue.push({ type: 'line', text: String(text), className });
+        drainPrintQueue();
+      }
+
+      function enqueueCallback(fn) {
+        printQueue.push({ type: 'callback', fn });
+        drainPrintQueue();
+      }
+
+      function drainPrintQueue() {
+        if (isPrintingQueue) return;
+        isPrintingQueue = true;
+
+        function step() {
+          if (printQueue.length === 0) {
+            isPrintingQueue = false;
+            return;
+          }
+
+          const item = printQueue[0];
+
+          if (item.type === 'callback') {
+            printQueue.shift();
+            item.fn();
+            step();
+            return;
+          }
+
+          if (!activePrintLineEl) {
+            activePrintLineEl = document.createElement('div');
+            activePrintLineEl.className = `line ${item.className}`.trim();
+            outputEl.appendChild(activePrintLineEl);
+            item.charIndex = 0;
+          }
+
+          if (item.charIndex < item.text.length) {
+            const chunk = item.text.slice(item.charIndex, item.charIndex + 5);
+            activePrintLineEl.textContent += chunk;
+            item.charIndex += chunk.length;
+            scrollToBottom();
+            // 1ms delay per 5 characters
+            scheduleTimeout(step, 1);
+          } else {
+            printQueue.shift();
+            activePrintLineEl = null;
+            scrollToBottom();
+            // 15ms delay per newline
+            scheduleTimeout(step, 15);
+          }
+        }
+
+        step();
+      }
+
+      function showPreBootPrompt() {
+        clearAllTimers();
+        clearScreen();
+        closeNanoOverlay();
+        unmountRootFilesystem();
+        state = 'PRE_BOOT';
+        haltedControlsEl.style.display = 'none';
+        skipBtn.style.display = 'none';
+        rebootTopBtn.style.display = 'none';
+        showInteractivePrompt();
+      }
+
+      function transitionToLogin(bootLines) {
+        state = 'LOGIN_USER';
+        skipBtn.style.display = 'none';
+        rebootTopBtn.style.display = 'inline-block';
+
+        const okCount = bootLines.filter((l) => l.cls === 'line-ok').length;
+        const failCount = bootLines.filter((l) => l.cls === 'line-err').length;
+
+        printLine('');
+        printLine(`gegos 4.2.0-tty (tty1) — ${bootLines.length} units processed (${okCount} ok, ${failCount} failed)`, 'line-bright');
+        printLine('');
+        enqueueCallback(() => showInteractivePrompt());
+      }
+
+      function startBoot() {
+        clearAllTimers();
+        clearScreen();
+        hidePrompt();
+        closeNanoOverlay();
+        unmountRootFilesystem();
+        haltedControlsEl.style.display = 'none';
+        skipBtn.style.display = 'inline-block';
+        rebootTopBtn.style.display = 'none';
+
+        state = 'BOOTING';
+        bootStartTime = Date.now();
+        cachedBootLines = buildBootLines();
+
+        let idx = 0;
+        function emitNextBootLine() {
+          if (state !== 'BOOTING') return;
+
+          if (idx >= cachedBootLines.length) {
+            scheduleTimeout(() => {
+              if (state === 'BOOTING') {
+                transitionToLogin(cachedBootLines);
+              }
+            }, 140);
+            return;
+          }
+
+          const entry = cachedBootLines[idx];
+          printLine(entry.text, entry.cls);
+          idx++;
+
+          const delay = getRandomizedBootLineDelay();
+          scheduleTimeout(emitNextBootLine, delay);
+        }
+
+        emitNextBootLine();
+      }
+
+      function skipBoot() {
+        if (state !== 'BOOTING') return;
+        clearAllTimers();
+        clearScreen();
+        if (!cachedBootLines.length) {
+          cachedBootLines = buildBootLines();
+        }
+        // Render tail of boot log instantaneously, then transition to login
+        const tail = cachedBootLines.slice(-18);
+        tail.forEach((entry) => printLine(entry.text, entry.cls));
+        transitionToLogin(cachedBootLines);
+      }
+
+      // Filesystem Path & Tree Helpers
+      function resolvePath(inputPath) {
+        if (!inputPath || inputPath === '.') return [...currentPath];
+        let parts;
+        if (inputPath === '~' || inputPath.startsWith('~/')) {
+          parts = ['home', 'geg', ...inputPath.slice(2).split('/').filter(Boolean)];
+        } else if (inputPath.startsWith('/')) {
+          parts = inputPath.split('/').filter(Boolean);
+        } else {
+          parts = [...currentPath, ...inputPath.split('/').filter(Boolean)];
+        }
+
+        const resolved = [];
+        for (const part of parts) {
+          if (part === '.') continue;
+          if (part === '..') {
+            resolved.pop();
+          } else {
+            resolved.push(part);
+          }
+        }
+        return resolved;
+      }
+
+      function getNodeAtPath(pathArr) {
+        if (!vfsMounted || !vfs) return null;
+        let node = vfs;
+        for (const segment of pathArr) {
+          if (!node || node.type !== 'dir' || !node.children || !Object.prototype.hasOwnProperty.call(node.children, segment)) {
+            return null;
+          }
+          node = node.children[segment];
+        }
+        return node;
+      }
+
+      function cloneNode(node) {
+        return JSON.parse(JSON.stringify(node));
+      }
+
+      function renderTree(node, prefix = '') {
+        if (!node || node.type !== 'dir' || !node.children) return;
+        const keys = Object.keys(node.children).sort();
+        keys.forEach((key, index) => {
+          const isLast = index === keys.length - 1;
+          const connector = isLast ? '└── ' : '├── ';
+          const child = node.children[key];
+          const label = child.type === 'dir' ? `${key}/` : key;
+          printLine(`${prefix}${connector}${label}`, child.type === 'dir' ? 'line-dir' : 'line');
+          if (child.type === 'dir') {
+            const nextPrefix = prefix + (isLast ? '    ' : '│   ');
+            renderTree(child, nextPrefix);
+          }
+        });
+      }
+
+      // Authentication Handler (user: geg, pass: 1212)
+      async function handleLoginSubmit(value) {
+        if (state === 'LOGIN_USER') {
+          const user = value.trim();
+          printLine(`gegos login: ${user}`);
+          if (!user) {
+            hidePrompt();
+            enqueueCallback(() => showInteractivePrompt());
+            return;
+          }
+          pendingUsername = user;
+          state = 'LOGIN_PASS';
+          hidePrompt();
+          enqueueCallback(() => showInteractivePrompt());
+        } else if (state === 'LOGIN_PASS') {
+          const pass = value;
+          printLine('Password: ');
+          hidePrompt();
+
+          if (pendingUsername === 'geg' && pass === '1212') {
+            state = 'AUTH_WAIT';
+            printLine('Authenticating session and mounting root filesystem...', 'line-dim');
+            await mountRootFilesystem();
+            const elapsed = ((Date.now() - bootStartTime) / 1000).toFixed(2);
+            state = 'RUNNING';
+            currentPath = ['home', 'geg'];
+            printLine('');
+            printLine(`Last login: ${new Date().toUTCString()} on tty1`, 'line-dim');
+            printLine(`Welcome to gegos! Boot completed in ${elapsed}s.`, 'line-ok');
+            printLine('Root filesystem mounted (/dev/nvme0n1p2, 4.9EB). Type "help" for commands.', 'line-dir');
+            printLine('');
+            enqueueCallback(() => showInteractivePrompt());
+          } else {
+            pendingUsername = '';
+            state = 'LOGIN_USER';
+            printLine('Login incorrect', 'line-err');
+            printLine('');
+            enqueueCallback(() => showInteractivePrompt());
+          }
+        }
+      }
+
+      // Shared VFS helpers
+      function isSameOrDescendant(basePath, candidatePath) {
+        if (candidatePath.length < basePath.length) return false;
+        for (let i = 0; i < basePath.length; i++) {
+          if (candidatePath[i] !== basePath[i]) return false;
+        }
+        return true;
+      }
+
+      function resolveParentTarget(pathOrStr) {
+        const path = Array.isArray(pathOrStr) ? pathOrStr : resolvePath(pathOrStr);
+        if (path.length === 0) {
+          return { path, parent: null, name: '', existing: getNodeAtPath(path), error: 'ROOT' };
+        }
+        const parent = getNodeAtPath(path.slice(0, -1));
+        const name = path[path.length - 1];
+        if (!parent || parent.type !== 'dir') {
+          return { path, parent: null, name, existing: null, error: 'NO_PARENT' };
+        }
+        return { path, parent, name, existing: parent.children[name] || null, error: null };
+      }
+
+      const COMMAND_HELP = [
+        ['help', 'Show this command reference'],
+        ['nano [file]', 'Open fullscreen terminal text editor'],
+        ['ls [path]', 'List directory contents'],
+        ['tree [path]', 'Display directory hierarchy'],
+        ['cd [path]', 'Change working directory'],
+        ['pwd', 'Print current working directory'],
+        ['cat <file>', 'Read file contents'],
+        ['mkdir <dir>', 'Create a new directory'],
+        ['touch <file>', 'Create an empty file'],
+        ['write <file> <text>', 'Overwrite file with text'],
+        ['append <file> <text>', 'Append a line of text to file'],
+        ['cp <src> <dst>', 'Copy a file or directory'],
+        ['mv <src> <dst>', 'Move or rename a file or directory'],
+        ['rm <path>', 'Remove a file or directory'],
+        ['sync', 'Flush filesystem buffers to disk'],
+        ['whoami', 'Print effective user'],
+        ['uname [-a]', 'Print system kernel details'],
+        ['sysinfo', 'Display system status and uptime'],
+        ['dmesg', 'View kernel & service boot log'],
+        ['clear', 'Clear terminal scrollback'],
+        ['logout', 'End current user session'],
+        ['reboot', 'Restart gegos'],
+        ['shutdown', 'Power off gegos']
+      ];
+      const SHELL_COMMANDS = [...COMMAND_HELP.map(([sig]) => sig.split(' ')[0]), 'poweroff', 'halt'];
+
+      async function writeOrAppendFile(mode, args, trimmed) {
+        if (args.length < 2) {
+          printLine(`Usage: ${mode} <file> <text>`, 'line-warn');
+          return;
+        }
+        const fileArg = args[0];
+        const text = trimmed.replace(new RegExp(`^${mode}\\s+\\S+\\s+`, 'i'), '');
+        const target = resolveParentTarget(fileArg);
+        if (target.error === 'ROOT') {
+          printLine(`${mode}: '/': Is a directory`, 'line-err');
+        } else if (target.error === 'NO_PARENT') {
+          printLine(`${mode}: '${fileArg}': No such directory`, 'line-err');
+        } else if (target.existing && target.existing.type === 'dir') {
+          printLine(`${mode}: '${fileArg}': Is a directory`, 'line-err');
+        } else {
+          let nextContent = text;
+          if (mode === 'append' && target.existing && target.existing.content) {
+            nextContent = `${target.existing.content}\n${text}`;
+          }
+          target.parent.children[target.name] = { type: 'file', content: nextContent };
+          await saveRootFilesystem();
+          const verb = mode === 'append' ? 'Appended' : 'Wrote';
+          printLine(`${verb} ${text.length} bytes to ${fileArg}`, 'line-ok');
+        }
+      }
+
+      // Shell Command Execution
+      async function executeCommand(rawInput) {
+        const trimmed = rawInput.trim();
+        printLine(`geg@gegos:${formatPromptPath()}$ ${rawInput}`);
+
+        if (!trimmed) {
+          hidePrompt();
+          enqueueCallback(() => showInteractivePrompt());
+          return;
+        }
+
+        if (commandHistory[commandHistory.length - 1] !== trimmed) {
+          commandHistory.push(trimmed);
+        }
+        historyIndex = commandHistory.length;
+
+        const parts = trimmed.split(/\s+/);
+        const cmd = parts[0].toLowerCase();
+        const args = parts.slice(1);
+
+        hidePrompt();
+
+        switch (cmd) {
+          case 'help': {
+            printLine('Available commands:', 'line-bright');
+            COMMAND_HELP.forEach(([sig, desc]) => {
+              printLine(`  ${sig.padEnd(24)}${desc}`);
+            });
+            break;
+          }
+
+          case 'nano': {
+            const rawTarget = args[0] || '';
+            if (rawTarget) {
+              const target = resolveParentTarget(rawTarget);
+              if (target.error === 'ROOT') {
+                printLine(`nano: '/': Is a directory`, 'line-err');
+                break;
+              }
+              if (target.error === 'NO_PARENT') {
+                printLine(`nano: '${rawTarget}': No such directory`, 'line-err');
+                break;
+              }
+              if (target.existing && target.existing.type === 'dir') {
+                printLine(`nano: '${rawTarget}': Is a directory`, 'line-err');
+                break;
+              }
+              openNanoEditor(
+                target.path,
+                rawTarget,
+                target.existing ? String(target.existing.content || '') : '',
+                !target.existing
+              );
+            } else {
+              openNanoEditor(null, '', '', true);
+            }
+            return;
+          }
+
+          case 'ls': {
+            const rawArg = args[0] || '.';
+            const targetPath = resolvePath(rawArg);
+            const node = getNodeAtPath(targetPath);
+            if (!node) {
+              printLine(`ls: cannot access '${rawArg}': No such file or directory`, 'line-err');
+            } else if (node.type === 'file') {
+              printLine(targetPath[targetPath.length - 1]);
+            } else {
+              const keys = Object.keys(node.children || {}).sort();
+              if (keys.length === 0) {
+                printLine('(empty directory)', 'line-dim');
+              } else {
+                keys.forEach((k) => {
+                  const isDir = node.children[k].type === 'dir';
+                  printLine(isDir ? `${k}/` : k, isDir ? 'line-dir' : 'line');
+                });
+              }
+            }
+            break;
+          }
+
+          case 'tree': {
+            const rawArg = args[0] || '.';
+            const targetPath = resolvePath(rawArg);
+            const node = getNodeAtPath(targetPath);
+            if (!node) {
+              printLine(`tree: '${rawArg}': No such file or directory`, 'line-err');
+            } else if (node.type === 'file') {
+              printLine(targetPath[targetPath.length - 1]);
+            } else {
+              printLine(targetPath.length === 0 ? '/' : `/${targetPath.join('/')}`, 'line-dir');
+              renderTree(node);
+            }
+            break;
+          }
+
+          case 'cd': {
+            const target = args[0] || '~';
+            const targetPath = resolvePath(target);
+            const node = getNodeAtPath(targetPath);
+            if (!node) {
+              printLine(`cd: ${target}: No such file or directory`, 'line-err');
+            } else if (node.type !== 'dir') {
+              printLine(`cd: ${target}: Not a directory`, 'line-err');
+            } else {
+              currentPath = targetPath;
+            }
+            break;
+          }
+
+          case 'pwd': {
+            printLine(currentPath.length === 0 ? '/' : '/' + currentPath.join('/'));
+            break;
+          }
+
+          case 'cat': {
+            if (!args[0]) {
+              printLine('cat: missing file operand', 'line-err');
+              break;
+            }
+            const targetPath = resolvePath(args[0]);
+            const node = getNodeAtPath(targetPath);
+            if (!node) {
+              printLine(`cat: ${args[0]}: No such file or directory`, 'line-err');
+            } else if (node.type === 'dir') {
+              printLine(`cat: ${args[0]}: Is a directory`, 'line-err');
+            } else {
+              const fileLines = String(node.content || '').split('\n');
+              fileLines.forEach((l) => printLine(l));
+            }
+            break;
+          }
+
+          case 'mkdir': {
+            if (!args[0]) {
+              printLine('mkdir: missing operand', 'line-err');
+              break;
+            }
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') {
+              printLine(`mkdir: cannot create directory '/': File exists`, 'line-err');
+            } else if (target.error === 'NO_PARENT') {
+              printLine(`mkdir: cannot create directory '${args[0]}': No such file or directory`, 'line-err');
+            } else if (target.existing) {
+              printLine(`mkdir: cannot create directory '${args[0]}': File exists`, 'line-err');
+            } else {
+              target.parent.children[target.name] = { type: 'dir', children: {} };
+              await saveRootFilesystem();
+            }
+            break;
+          }
+
+          case 'touch': {
+            if (!args[0]) {
+              printLine('touch: missing file operand', 'line-err');
+              break;
+            }
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') break;
+            if (target.error === 'NO_PARENT') {
+              printLine(`touch: cannot touch '${args[0]}': No such file or directory`, 'line-err');
+            } else if (!target.existing) {
+              target.parent.children[target.name] = { type: 'file', content: '' };
+              await saveRootFilesystem();
+            }
+            break;
+          }
+
+          case 'write':
+          case 'append': {
+            await writeOrAppendFile(cmd, args, trimmed);
+            break;
+          }
+
+          case 'cp': {
+            if (args.length < 2) {
+              printLine('Usage: cp <source> <destination>', 'line-warn');
+              break;
+            }
+            const srcPath = resolvePath(args[0]);
+            const dstPath = resolvePath(args[1]);
+            const srcNode = getNodeAtPath(srcPath);
+            if (!srcNode) {
+              printLine(`cp: cannot stat '${args[0]}': No such file or directory`, 'line-err');
+              break;
+            }
+            if (srcPath.length === 0) {
+              printLine(`cp: cannot copy root '/'`, 'line-err');
+              break;
+            }
+            if (dstPath.length === 0) {
+              printLine(`cp: cannot overwrite root '/'`, 'line-err');
+              break;
+            }
+            const dstNode = getNodeAtPath(dstPath);
+            const finalDstPath = dstNode && dstNode.type === 'dir'
+              ? [...dstPath, srcPath[srcPath.length - 1]]
+              : dstPath;
+            if (srcNode.type === 'dir' && isSameOrDescendant(srcPath, finalDstPath)) {
+              printLine(`cp: cannot copy a directory, '${args[0]}', into itself`, 'line-err');
+              break;
+            }
+            const dstTarget = resolveParentTarget(finalDstPath);
+            if (dstTarget.error) {
+              printLine(`cp: cannot create '${args[1]}': No such directory`, 'line-err');
+            } else {
+              dstTarget.parent.children[dstTarget.name] = cloneNode(srcNode);
+              await saveRootFilesystem();
+            }
+            break;
+          }
+
+          case 'mv': {
+            if (args.length < 2) {
+              printLine('Usage: mv <source> <destination>', 'line-warn');
+              break;
+            }
+            const srcTarget = resolveParentTarget(args[0]);
+            if (srcTarget.error === 'ROOT') {
+              printLine(`mv: cannot move root '/'`, 'line-err');
+              break;
+            }
+            if (srcTarget.error || !srcTarget.existing) {
+              printLine(`mv: cannot stat '${args[0]}': No such file or directory`, 'line-err');
+              break;
+            }
+            const dstPath = resolvePath(args[1]);
+            const dstNode = getNodeAtPath(dstPath);
+            const finalDstPath = dstNode && dstNode.type === 'dir'
+              ? [...dstPath, srcTarget.name]
+              : dstPath;
+
+            if (finalDstPath.length === 0) {
+              printLine(`mv: cannot overwrite root '/'`, 'line-err');
+              break;
+            }
+            if (srcTarget.path.join('/') === finalDstPath.join('/')) {
+              break;
+            }
+            if (srcTarget.existing.type === 'dir' && isSameOrDescendant(srcTarget.path, finalDstPath)) {
+              printLine(`mv: cannot move '${args[0]}' to a subdirectory of itself`, 'line-err');
+              break;
+            }
+            const dstTarget = resolveParentTarget(finalDstPath);
+            if (dstTarget.error) {
+              printLine(`mv: cannot move to '${args[1]}': No such directory`, 'line-err');
+            } else {
+              dstTarget.parent.children[dstTarget.name] = cloneNode(srcTarget.existing);
+              delete srcTarget.parent.children[srcTarget.name];
+              if (isSameOrDescendant(srcTarget.path, currentPath)) {
+                currentPath = [...finalDstPath, ...currentPath.slice(srcTarget.path.length)];
+              }
+              await saveRootFilesystem();
+            }
+            break;
+          }
+
+          case 'rm': {
+            if (!args[0]) {
+              printLine('rm: missing operand', 'line-err');
+              break;
+            }
+            const target = resolveParentTarget(args[0]);
+            if (target.error === 'ROOT') {
+              printLine(`rm: cannot remove '/': Permission denied`, 'line-err');
+            } else if (target.error || !target.existing) {
+              printLine(`rm: cannot remove '${args[0]}': No such file or directory`, 'line-err');
+            } else {
+              delete target.parent.children[target.name];
+              if (isSameOrDescendant(target.path, currentPath)) {
+                currentPath = target.path.slice(0, -1);
+              }
+              await saveRootFilesystem();
+            }
+            break;
+          }
+
+          case 'sync': {
+            await saveRootFilesystem();
+            printLine('Filesystem buffers synchronized.', 'line-ok');
+            break;
+          }
+
+          case 'whoami': {
+            printLine('geg');
+            break;
+          }
+
+          case 'uname': {
+            if (args[0] === '-a') {
+              printLine('Linux gegos 6.8.0-gegos #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
+            } else {
+              printLine('Linux');
+            }
+            break;
+          }
+
+          case 'sysinfo': {
+            const uptimeSec = Math.floor((Date.now() - bootStartTime) / 1000);
+            const okCount = cachedBootLines.filter((l) => l.cls === 'line-ok').length;
+            const failCount = cachedBootLines.filter((l) => l.cls === 'line-err').length;
+            printLine('OS:       gegos 4.2.0-tty (x86_64)', 'line-bright');
+            printLine('Kernel:   6.8.0-gegos');
+            printLine('Host:     tty-node-01');
+            printLine('User:     geg (uid=1000, gid=1000)');
+            printLine('Storage:  /dev/nvme0n1p2 (4.9EB, mounted, rw)');
+            printLine(`Units:    ${cachedBootLines.length} total (${okCount} active, ${failCount} failed)`);
+            printLine(`Uptime:   ${uptimeSec}s`);
+            break;
+          }
+
+          case 'dmesg': {
+            const tail = cachedBootLines.slice(-32);
+            printLine(`Showing last ${tail.length} of ${cachedBootLines.length} boot log lines:`, 'line-dim');
+            tail.forEach((entry) => printLine(entry.text, entry.cls));
+            break;
+          }
+
+          case 'clear': {
+            clearScreen();
+            break;
+          }
+
+          case 'logout': {
+            await saveRootFilesystem();
+            unmountRootFilesystem();
+            pendingUsername = '';
+            state = 'LOGIN_USER';
+            printLine('');
+            printLine('Session closed. Root filesystem unmounted.', 'line-dim');
+            printLine('');
+            break;
+          }
+
+          case 'reboot': {
+            await saveRootFilesystem();
+            startBoot();
+            return;
+          }
+
+          case 'shutdown':
+          case 'poweroff':
+          case 'halt': {
+            await triggerShutdown();
+            return;
+          }
+
+          default: {
+            printLine(`${cmd}: command not found. Type "help" for available commands.`, 'line-err');
+            break;
+          }
+        }
+
+        enqueueCallback(() => showInteractivePrompt());
+      }
+
+      // Clean Multi-Stage Shutdown Sequence
+      async function triggerShutdown() {
+        if (state === 'SHUTTING_DOWN' || state === 'HALTED') return;
+        clearAllTimers();
+        hidePrompt();
+        closeNanoOverlay();
+        skipBtn.style.display = 'none';
+        rebootTopBtn.style.display = 'none';
+        state = 'SHUTTING_DOWN';
+
+        await saveRootFilesystem();
+        unmountRootFilesystem();
+
+        const stopLogs = [
+          { text: '', cls: 'line' },
+          { text: 'Broadcast message from geg@gegos (tty1):', cls: 'line-warn' },
+          { text: 'The system is going down for poweroff NOW!', cls: 'line-warn' },
+          { text: '[  OK  ] Unmounted /home/geg.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped target Multi-User System.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped Getty on tty1.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped User Login Management.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped D-Bus System Message Bus.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped Network Time Synchronization.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped Network Name Resolution.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped Network Configuration.', cls: 'line-ok' },
+          { text: '[  OK  ] Stopped Rule-based Manager for Device Events and Files.', cls: 'line-ok' },
+          { text: '[  OK  ] Flushed Journal to Persistent Storage.', cls: 'line-ok' },
+          { text: '[  OK  ] Unmounted /dev/nvme0n1p2 (4.9EB).', cls: 'line-ok' },
+          { text: '[  OK  ] Reached target System Shutdown.', cls: 'line-ok' },
+          { text: '[  OK  ] Reached target Final Step.', cls: 'line-ok' },
+          { text: 'systemd-shutdown[1]: Syncing filesystems and block devices.', cls: 'line-dim' },
+          { text: 'systemd-shutdown[1]: Sending SIGTERM to remaining processes...', cls: 'line-dim' },
+          { text: 'systemd-shutdown[1]: Sending SIGKILL to remaining processes...', cls: 'line-dim' },
+          { text: 'reboot: Power down', cls: 'line-bright' }
+        ];
+
+        stopLogs.forEach((entry) => {
+          printLine(entry.text, entry.cls);
+        });
+
+        enqueueCallback(() => {
+          scheduleTimeout(() => {
+            clearScreen();
+            state = 'HALTED';
+            haltedControlsEl.style.display = 'flex';
+          }, 500);
+        });
+      }
+
+      // Tab Autocomplete for Commands and Paths
+      function handleTabCompletion() {
+        if (state !== 'RUNNING' || !vfsMounted) return;
+        const val = hiddenInputEl.value;
+        const tokens = val.split(/\s+/);
+
+        if (tokens.length === 1) {
+          const partial = tokens[0].toLowerCase();
+          const matches = SHELL_COMMANDS.filter((c) => c.startsWith(partial));
+          if (matches.length === 1) {
+            hiddenInputEl.value = matches[0] + ' ';
+            syncInputDisplay();
+          }
+        } else if (tokens.length >= 2) {
+          const lastToken = tokens[tokens.length - 1];
+          const slashIdx = lastToken.lastIndexOf('/');
+          const dirPart = slashIdx >= 0 ? lastToken.slice(0, slashIdx + 1) : '';
+          const filePart = slashIdx >= 0 ? lastToken.slice(slashIdx + 1) : lastToken;
+
+          const searchDirPath = dirPart ? resolvePath(dirPart) : [...currentPath];
+          const dirNode = getNodeAtPath(searchDirPath);
+          if (dirNode && dirNode.type === 'dir' && dirNode.children) {
+            const entries = Object.keys(dirNode.children);
+            const matches = entries.filter((name) => name.startsWith(filePart));
+            if (matches.length === 1) {
+              const matchedName = matches[0];
+              const isDir = dirNode.children[matchedName].type === 'dir';
+              tokens[tokens.length - 1] = `${dirPart}${matchedName}${isDir ? '/' : ''}`;
+              hiddenInputEl.value = tokens.join(' ');
+              syncInputDisplay();
+            }
+          }
+        }
+      }
+
+      // ==========================================
+      // GNU nano Text Editor Implementation
+      // ==========================================
+      function updateNanoGutter() {
+        const lineCount = nanoTextareaEl.value.split('\n').length;
+        const nums = [];
+        for (let i = 1; i <= lineCount; i++) {
+          nums.push(i);
+        }
+        nanoGutterEl.textContent = nums.join('\n');
+        nanoGutterEl.scrollTop = nanoTextareaEl.scrollTop;
+      }
+
+      function setNanoStatus(msg) {
+        nanoStatusEl.textContent = msg ? `[ ${msg} ]` : '';
+      }
+
+      function setNanoModified(modified) {
+        nanoState.isModified = modified;
+        nanoModifiedEl.textContent = modified ? 'Modified' : '';
+      }
+
+      function showNanoPrompt(mode, label, defaultValue = '') {
+        nanoState.promptMode = mode;
+        nanoPromptLabelEl.textContent = label;
+        nanoPromptInputEl.value = defaultValue;
+        nanoPromptBarEl.style.display = 'flex';
+        nanoPromptInputEl.focus();
+      }
+
+      function hideNanoPrompt() {
+        nanoState.promptMode = null;
+        nanoPromptBarEl.style.display = 'none';
+        nanoPromptInputEl.value = '';
+        nanoTextareaEl.focus();
+      }
+
+      function openNanoEditor(targetPath, displayName, initialContent, isNewFile) {
+        state = 'NANO';
+        rebootTopBtn.style.display = 'none';
+        nanoState = {
+          targetPath,
+          displayName,
+          isModified: false,
+          cutBuffer: '',
+          promptMode: null,
+          lastSearch: ''
+        };
+
+        nanoFilenameEl.textContent = displayName ? `File: ${displayName}` : 'New Buffer';
+        nanoModifiedEl.textContent = '';
+        nanoTextareaEl.value = initialContent;
+        nanoPromptBarEl.style.display = 'none';
+        nanoOverlayEl.style.display = 'flex';
+
+        updateNanoGutter();
+        if (isNewFile && displayName) {
+          setNanoStatus('New File');
+        } else {
+          const lines = initialContent ? initialContent.split('\n').length : 0;
+          setNanoStatus(`Read ${lines} ${lines === 1 ? 'line' : 'lines'}`);
+        }
+
+        nanoTextareaEl.focus();
+        nanoTextareaEl.setSelectionRange(0, 0);
+      }
+
+      function closeNanoOverlay() {
+        nanoOverlayEl.style.display = 'none';
+        nanoPromptBarEl.style.display = 'none';
+        nanoState.promptMode = null;
+      }
+
+      function exitNanoToShell() {
+        closeNanoOverlay();
+        state = 'RUNNING';
+        rebootTopBtn.style.display = 'inline-block';
+        enqueueCallback(() => showInteractivePrompt());
+      }
+
+      async function writeNanoBufferToPath(pathStr) {
+        const cleanStr = pathStr.trim();
+        if (!cleanStr) {
+          setNanoStatus('Cancelled');
+          return false;
+        }
+        const target = resolveParentTarget(cleanStr);
+        if (target.error === 'ROOT') {
+          setNanoStatus("Error writing '/': Is a directory");
+          return false;
+        }
+        if (target.error === 'NO_PARENT') {
+          setNanoStatus(`Error writing '${cleanStr}': No such directory`);
+          return false;
+        }
+        if (target.existing && target.existing.type === 'dir') {
+          setNanoStatus(`Error writing '${cleanStr}': Is a directory`);
+          return false;
+        }
+
+        const content = nanoTextareaEl.value;
+        target.parent.children[target.name] = { type: 'file', content };
+        await saveRootFilesystem();
+
+        nanoState.targetPath = target.path;
+        nanoState.displayName = cleanStr;
+        nanoFilenameEl.textContent = `File: ${cleanStr}`;
+        setNanoModified(false);
+
+        const lineCount = content.split('\n').length;
+        setNanoStatus(`Wrote ${lineCount} ${lineCount === 1 ? 'line' : 'lines'}`);
+        return true;
+      }
+
+      function handleNanoCommand(cmd) {
+        if (nanoState.promptMode) {
+          hideNanoPrompt();
+          setNanoStatus('Cancelled');
+          return;
+        }
+
+        switch (cmd) {
+          case 'save': {
+            showNanoPrompt('SAVE_PATH', 'File Name to Write: ', nanoState.displayName);
+            break;
+          }
+          case 'exit': {
+            if (!nanoState.isModified) {
+              exitNanoToShell();
+            } else {
+              showNanoPrompt('EXIT_CONFIRM', 'Save modified buffer? (Y/N/Ctrl-C): ', '');
+            }
+            break;
+          }
+          case 'cut': {
+            const text = nanoTextareaEl.value;
+            const pos = nanoTextareaEl.selectionStart;
+            const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+            let lineEnd = text.indexOf('\n', pos);
+            let cutText = '';
+            let nextText = '';
+
+            if (lineEnd === -1) {
+              cutText = text.slice(lineStart);
+              nextText = text.slice(0, lineStart);
+            } else {
+              cutText = text.slice(lineStart, lineEnd + 1);
+              nextText = text.slice(0, lineStart) + text.slice(lineEnd + 1);
+            }
+
+            nanoState.cutBuffer = cutText;
+            nanoTextareaEl.value = nextText;
+            nanoTextareaEl.setSelectionRange(lineStart, lineStart);
+            setNanoModified(true);
+            updateNanoGutter();
+            setNanoStatus('Cut 1 line');
+            break;
+          }
+          case 'uncut': {
+            if (!nanoState.cutBuffer) {
+              setNanoStatus('Cutbuffer is empty');
+              break;
+            }
+            const pos = nanoTextareaEl.selectionStart;
+            const text = nanoTextareaEl.value;
+            nanoTextareaEl.value = text.slice(0, pos) + nanoState.cutBuffer + text.slice(pos);
+            const nextPos = pos + nanoState.cutBuffer.length;
+            nanoTextareaEl.setSelectionRange(nextPos, nextPos);
+            setNanoModified(true);
+            updateNanoGutter();
+            setNanoStatus('Uncut text');
+            break;
+          }
+          case 'search': {
+            showNanoPrompt('SEARCH', 'Search: ', nanoState.lastSearch);
+            break;
+          }
+          case 'pos': {
+            const text = nanoTextareaEl.value;
+            const pos = nanoTextareaEl.selectionStart;
+            const before = text.slice(0, pos);
+            const lineNum = before.split('\n').length;
+            const totalLines = text.split('\n').length;
+            const colNum = pos - before.lastIndexOf('\n');
+            setNanoStatus(`line ${lineNum}/${totalLines}, col ${colNum}, char ${pos}/${text.length}`);
+            break;
+          }
+          case 'top': {
+            nanoTextareaEl.setSelectionRange(0, 0);
+            nanoTextareaEl.scrollTop = 0;
+            updateNanoGutter();
+            setNanoStatus('Top of buffer');
+            break;
+          }
+          case 'bottom': {
+            const len = nanoTextareaEl.value.length;
+            nanoTextareaEl.setSelectionRange(len, len);
+            nanoTextareaEl.scrollTop = nanoTextareaEl.scrollHeight;
+            updateNanoGutter();
+            setNanoStatus('Bottom of buffer');
+            break;
+          }
+        }
+      }
+
+      nanoTextareaEl.addEventListener('input', () => {
+        if (!nanoState.isModified) {
+          setNanoModified(true);
+        }
+        setNanoStatus('');
+        updateNanoGutter();
+      });
+
+      nanoTextareaEl.addEventListener('scroll', () => {
+        nanoGutterEl.scrollTop = nanoTextareaEl.scrollTop;
+      });
+
+      const NANO_CTRL_KEYS = {
+        o: 'save',
+        x: 'exit',
+        k: 'cut',
+        u: 'uncut',
+        w: 'search',
+        c: 'pos',
+        y: 'top',
+        v: 'bottom'
+      };
+
+      nanoTextareaEl.addEventListener('keydown', (e) => {
+        if (state !== 'NANO') return;
+
+        // Tab inserts 2 spaces inside nano
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const start = nanoTextareaEl.selectionStart;
+          const end = nanoTextareaEl.selectionEnd;
+          const val = nanoTextareaEl.value;
+          nanoTextareaEl.value = val.slice(0, start) + '  ' + val.slice(end);
+          nanoTextareaEl.setSelectionRange(start + 2, start + 2);
+          setNanoModified(true);
+          updateNanoGutter();
+          return;
+        }
+
+        if (e.ctrlKey && !e.altKey && !e.metaKey) {
+          const action = NANO_CTRL_KEYS[e.key.toLowerCase()];
+          if (action) {
+            e.preventDefault();
+            handleNanoCommand(action);
+          }
+        }
+      });
+
+      nanoPromptInputEl.addEventListener('keydown', async (e) => {
+        if (state !== 'NANO' || !nanoState.promptMode) return;
+
+        if ((e.ctrlKey && e.key.toLowerCase() === 'c') || e.key === 'Escape') {
+          e.preventDefault();
+          hideNanoPrompt();
+          setNanoStatus('Cancelled');
+          return;
+        }
+
+        if (nanoState.promptMode === 'EXIT_CONFIRM') {
+          const k = e.key.toLowerCase();
+          if (k === 'y') {
+            e.preventDefault();
+            hideNanoPrompt();
+            if (nanoState.displayName) {
+              const saved = await writeNanoBufferToPath(nanoState.displayName);
+              if (saved) exitNanoToShell();
+            } else {
+              showNanoPrompt('SAVE_PATH', 'File Name to Write: ', '');
+            }
+          } else if (k === 'n') {
+            e.preventDefault();
+            hideNanoPrompt();
+            exitNanoToShell();
+          }
+          return;
+        }
+
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = nanoPromptInputEl.value;
+          const mode = nanoState.promptMode;
+          hideNanoPrompt();
+
+          if (mode === 'SAVE_PATH') {
+            await writeNanoBufferToPath(val);
+          } else if (mode === 'SEARCH') {
+            const query = val || nanoState.lastSearch;
+            if (!query) {
+              setNanoStatus('Cancelled');
+              return;
+            }
+            nanoState.lastSearch = query;
+            const text = nanoTextareaEl.value;
+            const startFrom = nanoTextareaEl.selectionEnd;
+            let idx = text.indexOf(query, startFrom);
+            let wrapped = false;
+            if (idx === -1) {
+              idx = text.indexOf(query, 0);
+              wrapped = true;
+            }
+            if (idx !== -1) {
+              nanoTextareaEl.focus();
+              nanoTextareaEl.setSelectionRange(idx, idx + query.length);
+              setNanoStatus(wrapped ? 'Search Wrapped' : `Found "${query}"`);
+            } else {
+              setNanoStatus(`"${query}" not found`);
+            }
+          }
+        }
+      });
+
+      document.querySelectorAll('.nano-key-item').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state === 'NANO') {
+            handleNanoCommand(el.getAttribute('data-nano-cmd'));
+          }
+        });
+      });
+
+      // Keyboard & Mouse Event Listeners
+      hiddenInputEl.addEventListener('input', syncInputDisplay);
+
+      hiddenInputEl.addEventListener('keydown', (e) => {
+        if (state === 'PRE_BOOT') {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            startBoot();
+          }
+          return;
+        }
+
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = hiddenInputEl.value;
+          hiddenInputEl.value = '';
+          inputDisplayEl.textContent = '';
+
+          if (state === 'LOGIN_USER' || state === 'LOGIN_PASS') {
+            handleLoginSubmit(val);
+          } else if (state === 'RUNNING') {
+            executeCommand(val);
+          }
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          handleTabCompletion();
+        } else if (e.key === 'ArrowUp' && state === 'RUNNING') {
+          e.preventDefault();
+          if (historyIndex > 0) {
+            historyIndex--;
+            hiddenInputEl.value = commandHistory[historyIndex] || '';
+            syncInputDisplay();
+          }
+        } else if (e.key === 'ArrowDown' && state === 'RUNNING') {
+          e.preventDefault();
+          if (historyIndex < commandHistory.length - 1) {
+            historyIndex++;
+            hiddenInputEl.value = commandHistory[historyIndex] || '';
+            syncInputDisplay();
+          } else {
+            historyIndex = commandHistory.length;
+            hiddenInputEl.value = '';
+            syncInputDisplay();
+          }
+        } else if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+          e.preventDefault();
+          if (state === 'RUNNING') {
+            printLine(`geg@gegos:${formatPromptPath()}$ ${hiddenInputEl.value}^C`);
+            hidePrompt();
+            enqueueCallback(() => showInteractivePrompt());
+          } else if (state === 'LOGIN_PASS') {
+            printLine('Password: ^C');
+            pendingUsername = '';
+            state = 'LOGIN_USER';
+            hidePrompt();
+            enqueueCallback(() => showInteractivePrompt());
+          }
+        } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+          e.preventDefault();
+          if (state === 'RUNNING') {
+            clearScreen();
+          }
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (state === 'NANO') return;
+        if (state === 'PRE_BOOT') {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            startBoot();
+          }
+          return;
+        }
+        if (document.activeElement !== hiddenInputEl && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          focusInput();
+        }
+      });
+
+      terminalEl.addEventListener('click', () => {
+        if (state === 'PRE_BOOT') {
+          startBoot();
+          return;
+        }
+        const selection = window.getSelection();
+        if (!selection || selection.toString().length === 0) {
+          focusInput();
+        }
+      });
+
+      skipBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        skipBoot();
+      });
+
+      rebootTopBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startBoot();
+      });
+
+      powerOnBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startBoot();
+      });
+
+      // Initialize at pre-boot prompt on load
+      window.addEventListener('load', showPreBootPrompt);
+    })();
+  </script>
+
+<script>
+// Global Runtime injected into eligible geg.zone HTML pages
+(function () {
+  const AUTH_SESSION_KEY = '__ng_auth_session__';
+  const MAX_VISIT_HISTORY = 150;
+
+  function isHardReloadKeyEvent(e) {
+    return Boolean(e && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R'));
+  }
+
+  function clearAuthSession(sessionStore, localStore) {
+    try { if (sessionStore) sessionStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+    try { if (localStore) localStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+  }
+
+  function getClientEnvironment(userAgent) {
+    const ua = typeof userAgent === 'string'
+      ? userAgent
+      : (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    let os = 'Unknown OS';
+    let browser = 'Unknown Browser';
+
+    if (ua.indexOf('Android') !== -1) os = 'Android';
+    else if (/iPhone|iPad|iPod|like Mac/i.test(ua)) os = 'iOS';
+    else if (ua.indexOf('Win') !== -1) os = 'Windows';
+    else if (ua.indexOf('Mac') !== -1) os = 'macOS';
+    else if (ua.indexOf('Linux') !== -1) os = 'Linux';
+
+    if (ua.indexOf('Firefox') !== -1) browser = 'Mozilla Firefox';
+    else if (ua.indexOf('SamsungBrowser') !== -1) browser = 'Samsung Internet';
+    else if (ua.indexOf('Opera') !== -1 || ua.indexOf('OPR') !== -1) browser = 'Opera';
+    else if (ua.indexOf('Trident') !== -1) browser = 'Internet Explorer';
+    else if (ua.indexOf('Edge') !== -1 || ua.indexOf('Edg') !== -1) browser = 'Microsoft Edge';
+    else if (ua.indexOf('Chrome') !== -1) browser = 'Google Chrome';
+    else if (ua.indexOf('Safari') !== -1) browser = 'Apple Safari';
+
+    return { os, browser };
+  }
+
+  function sanitizeIpKey(ip) {
+    return String(ip || 'unknown').trim().replace(/[^a-zA-Z0-9_\-\.:]/g, '_');
+  }
+
+  function normalizeGeoDetails(raw) {
+    const ip = raw.ip;
+    return {
+      ip,
+      type: raw.type || (ip && ip.includes(':') ? 'IPv6' : 'IPv4'),
+      continent: raw.continent || '-',
+      country: raw.country || '-',
+      country_code: raw.country_code || '',
+      region: raw.region || '-',
+      city: raw.city || '-',
+      latitude: raw.latitude || 0,
+      longitude: raw.longitude || 0,
+      postal: raw.postal || 'N/A',
+      calling_code: raw.calling_code || 'N/A',
+      connection: {
+        asn: raw.asn || 'N/A',
+        isp: raw.isp || raw.org || 'N/A',
+        org: raw.org || raw.isp || 'N/A',
+        domain: raw.domain || 'N/A'
+      },
+      timezone: {
+        id: raw.timezoneId || 'UTC',
+        offset: raw.timezoneOffset || 'UTC'
+      }
+    };
+  }
+
+  async function fetchIpDetails(fetchImpl) {
+    const doFetch = fetchImpl || fetch;
+    const providers = [
+      {
+        url: 'https://ipwho.is/',
+        parse: (j) => j && j.success !== false && normalizeGeoDetails({
+          ip: j.ip, type: j.type, continent: j.continent, country: j.country,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.calling_code ? `+${j.calling_code}` : 'N/A',
+          asn: j.connection?.asn ? `AS${j.connection.asn}` : 'N/A',
+          isp: j.connection?.isp, org: j.connection?.org, domain: j.connection?.domain,
+          timezoneId: j.timezone?.id, timezoneOffset: j.timezone?.utc
+        })
+      },
+      {
+        url: 'https://ipapi.co/json/',
+        parse: (j) => j && !j.error && normalizeGeoDetails({
+          ip: j.ip, type: j.version, continent: j.continent_code, country: j.country_name,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.country_calling_code, asn: j.asn, isp: j.org, org: j.org,
+          timezoneId: j.timezone, timezoneOffset: j.utc_offset
+        })
+      }
+    ];
+
+    for (const provider of providers) {
+      try {
+        const res = await doFetch(provider.url);
+        if (!res.ok) continue;
+        const parsed = provider.parse(await res.json());
+        if (parsed) return parsed;
+      } catch (_) {}
+    }
+
+    return null;
+  }
+
+  function buildUpdatedVisitHistory(prevData, currentVisit, clientEnv, maxEntries = MAX_VISIT_HISTORY) {
+    const prevHistory = Array.isArray(prevData && prevData.visitHistory)
+      ? prevData.visitHistory
+      : [{
+          time: (prevData && prevData.isoTime) || currentVisit.time,
+          pageUrl: (prevData && prevData.pageUrl) || '-',
+          referrer: (prevData && prevData.referrer) || 'direct',
+          browser: (prevData && prevData.browser) || (clientEnv && clientEnv.browser) || 'Unknown Browser',
+          os: (prevData && prevData.os) || (clientEnv && clientEnv.os) || 'Unknown OS',
+          screen: (prevData && prevData.screenResolution) || '-'
+        }];
+    return [...prevHistory, currentVisit].slice(-maxEntries);
+  }
+
+  function shouldTriggerReload(payload, pageBootTs, { active = false, handledReloadId = null } = {}) {
+    if (active || !payload) return false;
+    if (!(Number(payload.triggeredAt) > pageBootTs)) return false;
+    if (payload.reloadId && payload.reloadId === handledReloadId) return false;
+    return true;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      AUTH_SESSION_KEY,
+      MAX_VISIT_HISTORY,
+      isHardReloadKeyEvent,
+      clearAuthSession,
+      getClientEnvironment,
+      sanitizeIpKey,
+      normalizeGeoDetails,
+      fetchIpDetails,
+      buildUpdatedVisitHistory,
+      shouldTriggerReload
+    };
+    return;
+  }
+
+  if (window.__NG_GLOBAL_LOADED__ || window.name === '__ng_admin_preview__') return;
+  window.__NG_GLOBAL_LOADED__ = true;
+
+  // Reset protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+  // and block DevTools / View Source / Save shortcuts
+  window.addEventListener('keydown', function (e) {
+    if (isHardReloadKeyEvent(e)) {
+      clearAuthSession(window.sessionStorage, window.localStorage);
+      return;
+    }
+    const key = String(e.key || '').toLowerCase();
+    const isF12 = e.key === 'F12' || e.keyCode === 123;
+    const isDevToolsShortcut =
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'i' || key === 'j' || key === 'c' || key === 'k')) ||
+      (e.metaKey && e.altKey && (key === 'i' || key === 'j' || key === 'c')) ||
+      ((e.ctrlKey || e.metaKey) && !e.shiftKey && (key === 'u' || key === 's'));
+    if (isF12 || isDevToolsShortcut) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+
+  window.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    return false;
+  }, true);
+
+  const PAGE_BOOT_TS = Date.now();
+  let reloadCountdownActive = false;
+  let handledReloadId = null;
+
+  function forceReloadNow() {
+    try {
+      window.onbeforeunload = null;
+      window.onunload = null;
+      window.alert = function () {};
+      window.confirm = function () { return true; };
+      window.prompt = function () { return null; };
+      const origAdd = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (type, listener, opts) {
+        if (type === 'beforeunload' || type === 'unload') return;
+        return origAdd.call(this, type, listener, opts);
+      };
+      // Strip any existing beforeunload listeners by replacing window.onbeforeunload
+      Object.defineProperty(window, 'onbeforeunload', {
+        configurable: true,
+        get: () => null,
+        set: () => {}
+      });
+    } catch (_) {}
+    try {
+      window.location.reload();
+    } catch (_) {
+      window.location.href = window.location.href;
+    }
+  }
+
+  function startReloadCountdown(reloadId) {
+    if (reloadCountdownActive || (reloadId && reloadId === handledReloadId)) return;
+    reloadCountdownActive = true;
+    handledReloadId = reloadId || String(Date.now());
+
+    const overlay = document.createElement('div');
+    overlay.id = '__ng_force_reload_overlay__';
+    overlay.style.cssText = [
+      'position:fixed',
+      'top:20px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'z-index:2147483646',
+      'background:rgba(12,12,18,0.92)',
+      'backdrop-filter:blur(14px)',
+      '-webkit-backdrop-filter:blur(14px)',
+      'border:1px solid rgba(255,255,255,0.2)',
+      'border-radius:14px',
+      'padding:16px 24px',
+      'color:#ffffff',
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+      'box-shadow:0 20px 50px rgba(0,0,0,0.75)',
+      'text-align:center',
+      'min-width:300px',
+      'max-width:90vw',
+      'pointer-events:auto'
+    ].join(';');
+
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;letter-spacing:0.02em;';
+    title.textContent = 'Page Reload Required — Save Your Work!';
+
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:12px;color:#cbd5e1;';
+
+    let remaining = 5;
+    sub.textContent = `Reloading automatically in ${remaining}s...`;
+
+    overlay.appendChild(title);
+    overlay.appendChild(sub);
+    (document.body || document.documentElement).appendChild(overlay);
+
+    const timer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(timer);
+        sub.textContent = 'Reloading now...';
+        forceReloadNow();
+      } else {
+        sub.textContent = `Reloading automatically in ${remaining}s...`;
+      }
+    }, 1000);
+  }
+
+  const CAPTCHA_KEY = '__ng_captcha_verified__';
+  const CAPTCHA_TTL_MS = 24 * 60 * 60 * 1000;
+  let pendingCaptchaState = null;
+  let syncCaptchaToFirestore = null;
+
+  function isCaptchaVerified() {
+    try {
+      const raw = localStorage.getItem(CAPTCHA_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts || (Date.now() - Number(parsed.ts)) >= CAPTCHA_TTL_MS) {
+        localStorage.removeItem(CAPTCHA_KEY);
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveCaptchaVerified() {
+    try {
+      localStorage.setItem(CAPTCHA_KEY, JSON.stringify({ ts: Date.now() }));
+    } catch (_) {}
+    pendingCaptchaState = 'passed';
+    if (typeof syncCaptchaToFirestore === 'function') {
+      syncCaptchaToFirestore('passed');
+    }
+  }
+
+  async function saveCaptchaFailedAndReload() {
+    try { localStorage.removeItem(CAPTCHA_KEY); } catch (_) {}
+    pendingCaptchaState = 'failed';
+    if (typeof syncCaptchaToFirestore === 'function') {
+      await Promise.race([
+        syncCaptchaToFirestore('failed'),
+        new Promise((r) => setTimeout(r, 700))
+      ]);
+    } else {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    forceReloadNow();
+  }
+
+  if (typeof document !== 'undefined' && !window.__NG_CORNER_LOADER_INIT__) {
+    window.__NG_CORNER_LOADER_INIT__ = true;
+    const frames = ["\u2596", "\u2598", "\u259D", "\u2597"];
+    let idx = 0;
+    function ensureCornerLoader() {
+      let el = document.getElementById('__ng_corner_loader__');
+      if (!el && (document.body || document.documentElement)) {
+        el = document.createElement('div');
+        el.id = '__ng_corner_loader__';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:2147483647;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:16px;line-height:1;color:#a1a1aa;';
+        el.textContent = frames[idx % frames.length];
+        (document.body || document.documentElement).appendChild(el);
+      }
+      return el;
+    }
+    ensureCornerLoader();
+    setInterval(function () {
+      const el = ensureCornerLoader();
+      if (el) el.textContent = frames[idx++ % frames.length];
+    }, 100);
+  }
+
+  if (typeof document !== 'undefined' && !isCaptchaVerified()) {
+    document.documentElement.classList.add('__ng_cap_locked__');
+    const lockStyle = document.createElement('style');
+    lockStyle.id = '__ng_cap_lock_style__';
+    lockStyle.textContent = `
+      html.__ng_cap_locked__,
+      html.__ng_cap_locked__ body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        overflow: hidden !important;
+        background: #09090b !important;
+      }
+      html.__ng_cap_locked__ body > *:not(#__ng_captcha_overlay__):not(#__ng_corner_loader__) {
+        display: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(lockStyle);
+  }
+
+  function unlockCaptchaPage() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.remove('__ng_cap_locked__');
+    const lockStyle = document.getElementById('__ng_cap_lock_style__');
+    if (lockStyle) lockStyle.remove();
+  }
+
+  function mountSliderCaptcha() {
+    if (typeof document === 'undefined') return;
+    if (isCaptchaVerified()) {
+      unlockCaptchaPage();
+      return;
+    }
+    if (document.getElementById('__ng_captcha_overlay__')) return;
+
+    const TOTAL_STEPS = 5;
+    const MAX_MISSES = 5;
+    const STEP = 5;
+
+    let step = 0;
+    let misses = 0;
+    let current = 0;
+    let targetVal = 0;
+    let active = false;
+    let locked = false;
+
+    let smoothPct = 0;
+    let velPct = 0;
+    let scaleY = 1;
+    let velScaleY = 0;
+    let rafId = null;
+    let lastTs = 0;
+
+    function pickTarget(prev) {
+      let next = 0;
+      for (let i = 0; i < 16; i++) {
+        next = (Math.floor(Math.random() * 16) + 3) * STEP;
+        if (Math.abs(next - prev) >= 15) break;
+      }
+      return next;
+    }
+    targetVal = pickTarget(-100);
+
+    const style = document.createElement('style');
+    style.id = '__ng_captcha_style__';
+    style.textContent = `
+      #__ng_captcha_overlay__ {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483640;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: #09090b;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+        color: #fafafa;
+        transition: opacity 0.2s ease;
+        box-sizing: border-box;
+      }
+      #__ng_captcha_overlay__ * { box-sizing: border-box; }
+      .__ng_rs_wrap__ {
+        width: 100%;
+        max-width: 360px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .__ng_rs_wrap__.shake {
+        animation: __ng_rs_shake__ 0.28s ease both;
+      }
+      @keyframes __ng_rs_shake__ {
+        20%, 60% { transform: translateX(-4px); }
+        40%, 80% { transform: translateX(4px); }
+      }
+      .__ng_rs_head__ {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        color: #a1a1aa;
+      }
+      .__ng_rs_val__ {
+        font-variant-numeric: tabular-nums;
+        color: #fafafa;
+        font-weight: 500;
+      }
+      .__ng_rs_track__ {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: 40px;
+        width: 100%;
+        border-radius: 8px;
+        background: #18181b;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: grab;
+      }
+      .__ng_rs_track__.dragging { cursor: grabbing; }
+      .__ng_rs_fill__ {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 0%;
+        background: rgba(250, 250, 250, 0.15);
+        pointer-events: none;
+      }
+      .__ng_rs_ticks__ {
+        position: absolute;
+        inset: 0 8px;
+        pointer-events: none;
+      }
+      .__ng_rs_tick__ {
+        position: absolute;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(250, 250, 250, 0.25);
+        transform: translate(-50%, -50%);
+      }
+      .__ng_rs_tick__.target {
+        width: 6px;
+        height: 6px;
+        background: #22c55e;
+        box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+      }
+      .__ng_rs_thumb__ {
+        position: absolute;
+        top: 50%;
+        left: 0%;
+        width: 6px;
+        height: 20px;
+        border-radius: 2px;
+        background: #fafafa;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+      }
+      .__ng_rs_foot__ {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #71717a;
+        min-height: 16px;
+      }
+      .__ng_rs_status__.ok { color: #4ade80; }
+      .__ng_rs_status__.err { color: #f87171; }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+
+    const overlay = document.createElement('div');
+    overlay.id = '__ng_captcha_overlay__';
+    overlay.innerHTML = `
+      <div class="__ng_rs_wrap__" id="__ng_rs_wrap__">
+        <div class="__ng_rs_head__">
+          <span id="__ng_rs_prompt__">Slide to ${targetVal}</span>
+          <span class="__ng_rs_val__" id="__ng_rs_val__">0</span>
+        </div>
+        <div class="__ng_rs_track__" id="__ng_rs_track__" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="__ng_rs_fill__" id="__ng_rs_fill__"></div>
+          <div class="__ng_rs_ticks__" id="__ng_rs_ticks__"></div>
+          <div class="__ng_rs_thumb__" id="__ng_rs_thumb__"></div>
+        </div>
+        <div class="__ng_rs_foot__">
+          <span id="__ng_rs_step__">1 / ${TOTAL_STEPS}</span>
+          <span class="__ng_rs_status__" id="__ng_rs_status__"></span>
+        </div>
+      </div>
+    `;
+    (document.body || document.documentElement).appendChild(overlay);
+
+    const wrapEl = document.getElementById('__ng_rs_wrap__');
+    const promptEl = document.getElementById('__ng_rs_prompt__');
+    const valEl = document.getElementById('__ng_rs_val__');
+    const trackEl = document.getElementById('__ng_rs_track__');
+    const fillEl = document.getElementById('__ng_rs_fill__');
+    const ticksEl = document.getElementById('__ng_rs_ticks__');
+    const thumbEl = document.getElementById('__ng_rs_thumb__');
+    const stepEl = document.getElementById('__ng_rs_step__');
+    const statusEl = document.getElementById('__ng_rs_status__');
+
+    const tickMap = [];
+    for (let v = 0; v <= 100; v += STEP) {
+      const dot = document.createElement('span');
+      dot.className = '__ng_rs_tick__';
+      dot.style.left = `${v}%`;
+      ticksEl.appendChild(dot);
+      tickMap.push({ v, dot });
+    }
+
+    function updateMeta() {
+      promptEl.textContent = `Slide to ${targetVal}`;
+      valEl.textContent = String(current);
+      stepEl.textContent = `${Math.min(step + 1, TOTAL_STEPS)} / ${TOTAL_STEPS}`;
+      trackEl.setAttribute('aria-valuenow', String(current));
+      for (const item of tickMap) {
+        item.dot.classList.toggle('target', item.v === targetVal);
+      }
+    }
+
+    function tick(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+
+      const fPos = -700 * (smoothPct - current) - 50 * velPct;
+      velPct += (fPos / 0.5) * dt;
+      smoothPct += velPct * dt;
+
+      const targetScale = active ? 1.35 : 1;
+      const fScale = -500 * (scaleY - targetScale) - 14 * velScaleY;
+      velScaleY += (fScale / 0.7) * dt;
+      scaleY += velScaleY * dt;
+
+      const clampedPos = Math.max(0, Math.min(100, smoothPct));
+      fillEl.style.width = `${clampedPos}%`;
+      thumbEl.style.left = `${clampedPos}%`;
+      thumbEl.style.transform = `translateX(${-clampedPos}%) translateY(-50%) scaleY(${scaleY})`;
+
+      if (document.body.contains(overlay)) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function valueFromX(clientX) {
+      const rect = trackEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return Math.max(0, Math.min(100, Math.round((ratio * 100) / STEP) * STEP));
+    }
+
+    trackEl.addEventListener('pointerdown', (e) => {
+      if (locked) return;
+      active = true;
+      trackEl.classList.add('dragging');
+      try { trackEl.setPointerCapture(e.pointerId); } catch (_) {}
+      current = valueFromX(e.clientX);
+      updateMeta();
+    });
+
+    trackEl.addEventListener('pointermove', (e) => {
+      if (!active || locked) return;
+      current = valueFromX(e.clientX);
+      updateMeta();
+    });
+
+    function finishDrag() {
+      if (!active || locked) return;
+      active = false;
+      trackEl.classList.remove('dragging');
+
+      if (current === targetVal) {
+        step++;
+        if (step >= TOTAL_STEPS) {
+          locked = true;
+          updateMeta();
+          statusEl.className = '__ng_rs_status__ ok';
+          statusEl.textContent = 'Verified';
+          saveCaptchaVerified();
+          unlockCaptchaPage();
+          setTimeout(() => {
+            overlay.style.opacity = '0';
+            overlay.style.pointerEvents = 'none';
+            setTimeout(() => {
+              if (rafId) cancelAnimationFrame(rafId);
+              overlay.remove();
+              style.remove();
+            }, 220);
+          }, 250);
+          return;
+        }
+        statusEl.className = '__ng_rs_status__ ok';
+        statusEl.textContent = `${step}/${TOTAL_STEPS}`;
+        current = 0;
+        targetVal = pickTarget(targetVal);
+        updateMeta();
+      } else {
+        misses++;
+        wrapEl.classList.remove('shake');
+        void wrapEl.offsetWidth;
+        wrapEl.classList.add('shake');
+        if (misses >= MAX_MISSES) {
+          locked = true;
+          statusEl.className = '__ng_rs_status__ err';
+          statusEl.textContent = 'Failed — reloading...';
+          current = 0;
+          updateMeta();
+          saveCaptchaFailedAndReload();
+          return;
+        }
+        statusEl.className = '__ng_rs_status__ err';
+        statusEl.textContent = `Missed (${MAX_MISSES - misses} left)`;
+        current = 0;
+        targetVal = pickTarget(targetVal);
+        updateMeta();
+      }
+    }
+
+    trackEl.addEventListener('pointerup', finishDrag);
+    trackEl.addEventListener('pointercancel', finishDrag);
+
+    updateMeta();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  async function boot() {
+    try {
+      const [
+        { initializeApp },
+        { getAuth, signInAnonymously },
+        { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, increment, serverTimestamp, onSnapshot, deleteDoc }
+      ] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js')
+      ]);
+
+      // 1. IP Logger (iplogger1-b3f9f)
+      const ipApp = initializeApp({
+        apiKey: 'AIzaSyA0RaDyVNc-ssJUlNfRbW7Stu7N6W1oBJs',
+        authDomain: 'iplogger1-b3f9f.firebaseapp.com',
+        projectId: 'iplogger1-b3f9f',
+        storageBucket: 'iplogger1-b3f9f.firebasestorage.app',
+        messagingSenderId: '189281789381',
+        appId: '1:189281789381:web:ece4cc3f0d3232da5117ac'
+      }, 'notgreg-iplogger');
+
+      const ipAuth = getAuth(ipApp);
+      const ipDb = getFirestore(ipApp);
+
+      // 2. Site Control & Remote Draw (marblemultiplayer)
+      const ctrlApp = initializeApp({
+        apiKey: 'AIzaSyAdCQ-mAfIBcOykXRYIdnz-SG74ATgIwcQ',
+        authDomain: 'marblemultiplayer.firebaseapp.com',
+        projectId: 'marblemultiplayer',
+        storageBucket: 'marblemultiplayer.firebasestorage.app',
+        messagingSenderId: '769816358859',
+        appId: '1:769816358859:web:82a345e8a8ff12080b904e'
+      }, 'notgreg-control');
+
+      const ctrlAuth = getAuth(ctrlApp);
+      const ctrlDb = getFirestore(ctrlApp);
+
+      const clientEnv = getClientEnvironment();
+      window.__NG_CLIENT_INFO__ = {
+        ip: '...',
+        country: '',
+        city: '',
+        browser: clientEnv.browser,
+        os: clientEnv.os
+      };
+
+      // Run IP logger
+      (async () => {
+        try {
+          const data = await fetchIpDetails();
+          if (!data || !data.ip) return;
+          window.__NG_CLIENT_INFO__.ip = data.ip;
+          window.__NG_CLIENT_INFO__.country = data.country || '';
+          window.__NG_CLIENT_INFO__.city = data.city || '';
+
+          if (window.__NG_IP_LOGGED__) return;
+          window.__NG_IP_LOGGED__ = true;
+
+          let user = null;
+          try {
+            const cred = await signInAnonymously(ipAuth);
+            user = cred.user;
+          } catch (_) {}
+
+          const ipKey = sanitizeIpKey(data.ip);
+          const ipDocRef = doc(ipDb, 'iplogs', ipKey);
+          const captchaNow = isCaptchaVerified();
+          const currentVisit = {
+            time: new Date().toISOString(),
+            pageUrl: window.location.href,
+            referrer: document.referrer || 'direct',
+            browser: clientEnv.browser,
+            os: clientEnv.os,
+            screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
+            captchaPassed: captchaNow
+          };
+
+          syncCaptchaToFirestore = async function (state) {
+            try {
+              const passed = state === 'passed' || state === true;
+              const failed = state === 'failed';
+              await updateDoc(ipDocRef, {
+                captchaPassed: passed,
+                captchaTag: passed ? 'Passed' : (failed ? 'Failed' : 'Not Passed'),
+                ...(passed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+                ...(failed ? { captchaFailedAt: new Date().toISOString() } : {})
+              });
+            } catch (_) {}
+          };
+
+          const existingSnap = await getDoc(ipDocRef);
+          const resolvedPassed = pendingCaptchaState === 'passed' || (pendingCaptchaState !== 'failed' && captchaNow);
+          const resolvedFailed = pendingCaptchaState === 'failed';
+          const resolvedTag = resolvedPassed ? 'Passed' : (resolvedFailed ? 'Failed' : 'Not Passed');
+          if (existingSnap.exists()) {
+            const prevData = existingSnap.data();
+            const updatedHistory = buildUpdatedVisitHistory(prevData, currentVisit, clientEnv);
+            try {
+              await updateDoc(ipDocRef, {
+                visitCount: increment(1),
+                lastVisit: serverTimestamp(),
+                lastIsoTime: currentVisit.time,
+                lastPageUrl: currentVisit.pageUrl,
+                lastReferrer: currentVisit.referrer,
+                lastBrowser: clientEnv.browser,
+                lastOs: clientEnv.os,
+                captchaPassed: resolvedPassed,
+                captchaTag: resolvedTag,
+                ...(resolvedPassed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+                ...(resolvedFailed ? { captchaFailedAt: new Date().toISOString() } : {}),
+                visitHistory: updatedHistory
+              });
+            } catch (_) {
+              await addDoc(collection(ipDb, 'iplogs'), {
+                ...data,
+                ...currentVisit,
+                captchaPassed: resolvedPassed,
+                captchaTag: resolvedTag,
+                createdAt: serverTimestamp(),
+                isoTime: currentVisit.time
+              });
+            }
+          } else {
+            await setDoc(ipDocRef, {
+              uid: user ? user.uid : 'anonymous',
+              ip: data.ip || 'Unknown',
+              type: data.type || 'IPv4',
+              country: data.country || 'Unknown',
+              countryCode: data.country_code || 'Unknown',
+              region: data.region || 'Unknown',
+              city: data.city || 'Unknown',
+              postal: data.postal || 'N/A',
+              latitude: Number(data.latitude) || 0,
+              longitude: Number(data.longitude) || 0,
+              continent: data.continent || 'Unknown',
+              callingCode: data.calling_code || 'N/A',
+              isp: data.connection?.isp || 'Unknown',
+              org: data.connection?.org || 'Unknown',
+              asn: data.connection?.asn || 'Unknown',
+              domain: data.connection?.domain || 'N/A',
+              timezone: data.timezone?.id || 'UTC',
+              utcOffset: data.timezone?.offset || 'UTC',
+              browser: clientEnv.browser,
+              os: clientEnv.os,
+              userAgent: navigator.userAgent,
+              language: navigator.language || 'Unknown',
+              screenResolution: currentVisit.screen,
+              pageUrl: currentVisit.pageUrl,
+              referrer: currentVisit.referrer,
+              isoTime: currentVisit.time,
+              lastIsoTime: currentVisit.time,
+              createdAt: serverTimestamp(),
+              lastVisit: serverTimestamp(),
+              visitCount: 1,
+              captchaPassed: resolvedPassed,
+              captchaTag: resolvedTag,
+              ...(resolvedPassed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+              ...(resolvedFailed ? { captchaFailedAt: new Date().toISOString() } : {}),
+              visitHistory: [currentVisit]
+            });
+          }
+        } catch (_) {}
+      })();
+
+      // Sign in anonymously to marblemultiplayer
+      try {
+        await signInAnonymously(ctrlAuth);
+      } catch (_) {}
+
+      // Force Reload checker (every 10 seconds via Firestore - no Storage CORS issues)
+      async function checkReloadSignal() {
+        if (reloadCountdownActive) return;
+        try {
+          const snap = await getDoc(doc(ctrlDb, 'site_control', 'force_reload'));
+          if (snap.exists()) {
+            const payload = snap.data();
+            if (shouldTriggerReload(payload, PAGE_BOOT_TS, { active: reloadCountdownActive, handledReloadId })) {
+              startReloadCountdown(payload.reloadId);
+            }
+          }
+        } catch (_) {}
+      }
+
+      checkReloadSignal();
+      setInterval(checkReloadSignal, 10000);
+
+      // Active Screen Presence + Visual-Only Remote Draw Overlay
+      let sid = null;
+      try { sid = sessionStorage.getItem('__ng_screen_sid__'); } catch (_) {}
+      if (!sid) {
+        sid = 's_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+        try { sessionStorage.setItem('__ng_screen_sid__', sid); } catch (_) {}
+      }
+      window.__NG_SESSION_ID__ = sid;
+
+      const canvas = document.createElement('canvas');
+      canvas.id = '__ng_remote_draw_canvas__';
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none !important;z-index:2147483645;background:transparent;display:none;';
+      (document.body || document.documentElement).appendChild(canvas);
+
+      let currentDrawItems = [];
+
+      function renderOverlayCanvas() {
+        if (!currentDrawItems || currentDrawItems.length === 0) {
+          canvas.style.display = 'none';
+          return;
+        }
+        canvas.style.display = 'block';
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        for (const item of currentDrawItems) {
+          if (!item) continue;
+          if (item.type === 'stroke' && Array.isArray(item.points) && item.points.length > 0) {
+            ctx.beginPath();
+            ctx.strokeStyle = item.color || '#ffffff';
+            ctx.lineWidth = Number(item.size) || 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.moveTo(item.points[0].x * w, item.points[0].y * h);
+            for (let i = 1; i < item.points.length; i++) {
+              ctx.lineTo(item.points[i].x * w, item.points[i].y * h);
+            }
+            if (item.points.length === 1) {
+              ctx.lineTo(item.points[0].x * w + 0.1, item.points[0].y * h + 0.1);
+            }
+            ctx.stroke();
+          } else if (item.type === 'text' && item.text) {
+            const fontSize = Math.max(12, Math.round((Number(item.size) || 24) * (w / 1280)));
+            ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+            ctx.fillStyle = item.color || '#ffffff';
+            ctx.shadowColor = 'rgba(0,0,0,0.85)';
+            ctx.shadowBlur = 6;
+            ctx.fillText(String(item.text), (item.x || 0) * w, (item.y || 0) * h);
+            ctx.shadowBlur = 0;
+          }
+        }
+      }
+
+      window.addEventListener('resize', renderOverlayCanvas);
+
+      async function sendHeartbeat() {
+        try {
+          const info = window.__NG_CLIENT_INFO__ || {};
+          await setDoc(doc(ctrlDb, 'active_screens', sid), {
+            sessionId: sid,
+            path: window.location.pathname + window.location.search,
+            title: document.title || window.location.pathname,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            ip: info.ip || '...',
+            country: info.country || '',
+            city: info.city || '',
+            browser: info.browser || clientEnv.browser,
+            os: info.os || clientEnv.os,
+            lastSeen: Date.now(),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (_) {}
+      }
+
+      sendHeartbeat();
+      setInterval(sendHeartbeat, 10000);
+
+      window.addEventListener('pagehide', () => {
+        try { deleteDoc(doc(ctrlDb, 'active_screens', sid)); } catch (_) {}
+      });
+
+      try {
+        onSnapshot(doc(ctrlDb, 'screen_drawings', sid), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            currentDrawItems = Array.isArray(d.items) ? d.items : [];
+          } else {
+            currentDrawItems = [];
+          }
+          renderOverlayCanvas();
+        });
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  function startAll() {
+    mountSliderCaptcha();
+    boot();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startAll);
+  } else {
+    startAll();
+  }
+})();
+
+</script>
+</body>
+</html>
