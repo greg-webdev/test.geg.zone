@@ -301,6 +301,29 @@
     forceReloadNow();
   }
 
+  if (typeof document !== 'undefined' && !window.__NG_CORNER_LOADER_INIT__) {
+    window.__NG_CORNER_LOADER_INIT__ = true;
+    const frames = ["\u2596", "\u2598", "\u259D", "\u2597"];
+    let idx = 0;
+    function ensureCornerLoader() {
+      let el = document.getElementById('__ng_corner_loader__');
+      if (!el && (document.body || document.documentElement)) {
+        el = document.createElement('div');
+        el.id = '__ng_corner_loader__';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:2147483647;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:16px;line-height:1;color:#a1a1aa;';
+        el.textContent = frames[idx % frames.length];
+        (document.body || document.documentElement).appendChild(el);
+      }
+      return el;
+    }
+    ensureCornerLoader();
+    setInterval(function () {
+      const el = ensureCornerLoader();
+      if (el) el.textContent = frames[idx++ % frames.length];
+    }, 100);
+  }
+
   if (typeof document !== 'undefined' && !isCaptchaVerified()) {
     document.documentElement.classList.add('__ng_cap_locked__');
     const lockStyle = document.createElement('style');
@@ -315,7 +338,7 @@
         overflow: hidden !important;
         background: #09090b !important;
       }
-      html.__ng_cap_locked__ body > *:not(#__ng_captcha_overlay__) {
+      html.__ng_cap_locked__ body > *:not(#__ng_captcha_overlay__):not(#__ng_corner_loader__) {
         display: none !important;
       }
     `;
