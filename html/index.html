@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual File System Drive</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        darkbg: '#121212',
+                        cardbg: '#1e1e1e',
+                        bordercol: '#2a2a2a',
+                        textmuted: '#888888',
+                        textlight: '#dddddd',
+                        hoverwhite: '#ffffff',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for dark theme */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121212;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a2a2a;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3a3a3a;
+        }
+    </style>
+</head>
+<body class="h-full bg-darkbg text-textlight flex flex-col antialiased selection:bg-neutral-800 selection:text-white">
+
+    <!-- Top Navigation / Header -->
+    <header class="border-b border-bordercol px-6 py-4 flex items-center justify-between bg-cardbg/50 backdrop-blur-sm select-none">
+        <div class="flex items-center space-x-3">
+            <h1 class="text-sm font-medium tracking-wide text-textlight uppercase">vfsdrive</h1>
+            <span class="text-xs text-textmuted border border-bordercol px-2 py-0.5 rounded">Memory Storage</span>
+        </div>
+        <div class="flex items-center space-x-4 text-xs">
+            <span id="storage-stats" class="text-textmuted">0 files stored (0 KB)</span>
+            <input type="file" id="htsav-input" accept=".htsav" class="hidden">
+            <button onclick="document.getElementById('htsav-input').click()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 cursor-pointer">Load .htsav</button>
+            <button onclick="app.saveHtsav()" class="text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2.5 py-1 rounded transition-colors duration-150 cursor-pointer">Save .htsav</button>
+            <button onclick="app.clearStorage()" class="text-textmuted hover:text-hoverwhite transition-colors duration-150 no-underline cursor-pointer">Clear All</button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex overflow-hidden">
+        
+        <!-- Left Sidebar: File Upload & Actions -->
+        <aside class="w-80 border-r border-bordercol bg-cardbg/20 p-6 flex flex-col space-y-6 overflow-y-auto">
+            <div>
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-textmuted mb-3">Upload Files</h2>
+                <!-- Drop zone / File input container -->
+                <div id="drop-zone" class="border border-dashed border-bordercol hover:border-textmuted transition-colors rounded p-6 text-center cursor-pointer flex flex-col items-center justify-center space-y-2 bg-darkbg/40">
+                    <input type="file" id="file-input" multiple class="hidden">
+                    <span class="text-xs text-textmuted">Drag & drop files here or</span>
+                    <button type="button" onclick="document.getElementById('file-input').click()" class="text-xs text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-3 py-1.5 rounded transition-colors duration-150 cursor-pointer">Browse Files</button>
+                </div>
+            </div>
+
+            <!-- Quick Creator (Create blank file) -->
+            <div>
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-textmuted mb-3">New Virtual File</h2>
+                <div class="space-y-2">
+                    <input type="text" id="new-filename" placeholder="filename.html" class="w-full bg-darkbg border border-bordercol rounded px-3 py-1.5 text-xs text-textlight placeholder-textmuted focus:outline-none focus:border-textmuted">
+                    <button onclick="app.createNewFile()" class="w-full text-xs text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted py-1.5 rounded transition-colors duration-150 bg-darkbg/40 cursor-pointer">Create File</button>
+                </div>
+            </div>
+
+            <!-- Helper notes -->
+            <div class="mt-auto border-t border-bordercol pt-4 text-[11px] text-textmuted space-y-2">
+                <p>Virtual File System stores files entirely in client memory (Blob URLs & Map).</p>
+                <p>Select any HTML file from the file explorer to view its code or launch it in a sandbox window (Ctrl+S to save).</p>
+            </div>
+        </aside>
+
+        <!-- Center / Right: File Manager Table & Preview/Editor Area -->
+        <section class="flex-1 flex flex-col overflow-hidden bg-darkbg">
+            
+            <!-- File Explorer Toolbar -->
+            <div class="border-b border-bordercol px-6 py-3 flex items-center justify-between bg-cardbg/10">
+                <div class="flex items-center space-x-2 text-xs">
+                    <span class="text-textmuted uppercase tracking-wider">Explorer</span>
+                    <span id="file-count-badge" class="text-textmuted"></span>
+                </div>
+                <div class="flex items-center space-x-3 text-xs">
+                    <button onclick="app.downloadSelected()" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Download</button>
+                    <button onclick="app.deleteSelected()" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Delete</button>
+                </div>
+            </div>
+
+            <!-- Split Panel: File Table on top/left, Viewer/Editor on bottom/right -->
+            <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+                
+                <!-- File List Table -->
+                <div class="flex-1 overflow-y-auto border-b lg:border-b-0 lg:border-r border-bordercol">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-bordercol text-textmuted bg-cardbg/30 select-none">
+                                <th class="p-3 font-medium w-10 text-center">
+                                    <input type="checkbox" id="select-all" onclick="app.toggleSelectAll(this)" class="accent-neutral-700 cursor-pointer">
+                                </th>
+                                <th class="p-3 font-medium">Name</th>
+                                <th class="p-3 font-medium">Type</th>
+                                <th class="p-3 font-medium">Size</th>
+                                <th class="p-3 font-medium text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="file-table-body" class="divide-y divide-bordercol/50">
+                            <!-- Injected rows via JS -->
+                        </tbody>
+                    </table>
+                    <div id="empty-state" class="hidden flex flex-col items-center justify-center p-12 text-center text-xs text-textmuted">
+                        <p>No files uploaded yet.</p>
+                        <p class="mt-1">Upload files or create a new one to begin.</p>
+                    </div>
+                </div>
+
+                <!-- File Inspector / Editor Panel -->
+                <div class="w-full lg:w-[45%] flex flex-col bg-cardbg/10 overflow-hidden">
+                    <div class="border-b border-bordercol px-4 py-3 flex items-center justify-between bg-cardbg/20">
+                        <span id="inspector-title" class="text-xs font-medium text-textmuted truncate">No file selected</span>
+                        <div class="flex items-center space-x-3 text-xs">
+                            <span id="save-status" class="hidden text-emerald-400 transition-opacity duration-200 select-none">Saved</span>
+                            <button id="btn-save" onclick="app.saveCurrentFile()" class="hidden text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Save Changes</button>
+                            <button id="btn-launch" onclick="app.launchSelected()" class="hidden text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2.5 py-1 rounded transition-colors cursor-pointer">Launch in about:blank</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 flex flex-col overflow-hidden p-4">
+                        <textarea id="file-editor" placeholder="Select a file to inspect or edit its contents..." class="w-full flex-1 bg-darkbg border border-bordercol rounded p-3 text-xs text-textlight font-mono resize-none focus:outline-none focus:border-textmuted placeholder-textmuted" spellcheck="false"></textarea>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <!-- Message Modal Notification Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center z-50">
+        <div class="bg-cardbg border border-bordercol rounded p-6 max-w-sm w-full mx-4 shadow-xl text-xs space-y-4">
+            <p id="modal-message" class="text-textlight leading-relaxed"></p>
+            <div class="flex justify-end space-x-2">
+                <button onclick="app.closeModal()" class="border border-bordercol hover:border-textmuted px-3 py-1.5 rounded text-textlight hover:text-hoverwhite transition-colors cursor-pointer">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        class VirtualFileSystemDrive {
+            constructor() {
+                // In-memory file store: Map<filename, { name, size, type, content, blobUrl, lastModified }>
+                this.files = new Map();
+                this.selectedFilename = null;
+                this.saveStatusTimer = null;
+                this.initListeners();
+            }
+
+            initListeners() {
+                const dropZone = document.getElementById('drop-zone');
+                const fileInput = document.getElementById('file-input');
+
+                // Drag and drop event wiring
+                ['dragenter', 'dragover'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.add('border-textmuted', 'bg-darkbg/80');
+                    }, false);
+                });
+
+                ['dragleave', 'drop'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.remove('border-textmuted', 'bg-darkbg/80');
+                    }, false);
+                });
+
+                dropZone.addEventListener('drop', (e) => {
+                    const dt = e.dataTransfer;
+                    const items = dt.items;
+                    if (items) {
+                        for (let i = 0; i < items.length; i++) {
+                            const item = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
+                            if (item) {
+                                this.traverseFileTree(item, '');
+                            } else {
+                                const file = dt.files[i];
+                                if (file) this.addFileObject(file, file.name);
+                            }
+                        }
+                    } else {
+                        const files = dt.files;
+                        for (let i = 0; i < files.length; i++) {
+                            this.addFileObject(files[i], files[i].name);
+                        }
+                    }
+                });
+
+                fileInput.addEventListener('change', (e) => {
+                    const files = e.target.files;
+                    for (let i = 0; i < files.length; i++) {
+                        this.addFileObject(files[i], files[i].name);
+                    }
+                    fileInput.value = '';
+                });
+                const htsavInput = document.getElementById('htsav-input');
+                if (htsavInput) {
+                    htsavInput.addEventListener('change', (e) => {
+                        const file = e.target.files && e.target.files[0];
+                        if (file) this.loadHtsavFile(file);
+                        htsavInput.value = '';
+                    });
+                }
+
+                // Detect edits in editor
+                document.getElementById('file-editor').addEventListener('input', () => {
+                    if (this.selectedFilename && this.files.has(this.selectedFilename)) {
+                        document.getElementById('btn-save').classList.remove('hidden');
+                        document.getElementById('save-status').classList.add('hidden');
+                    }
+                });
+
+                // Ctrl+S / Cmd+S shortcut to save current file
+                document.addEventListener('keydown', (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                        if (this.selectedFilename && this.files.has(this.selectedFilename)) {
+                            e.preventDefault();
+                            this.saveCurrentFile();
+                        }
+                    }
+                });
+            }
+
+            // Recursive traversal for dropped folders
+            traverseFileTree(item, path) {
+                if (item.isFile) {
+                    item.file((file) => {
+                        const fullPath = path ? `${path}/${file.name}` : file.name;
+                        this.addFileObject(file, fullPath);
+                    });
+                } else if (item.isDirectory) {
+                    const dirReader = item.createReader();
+                    dirReader.readEntries((entries) => {
+                        for (let i = 0; i < entries.length; i++) {
+                            const nextPath = path ? `${path}/${item.name}` : item.name;
+                            this.traverseFileTree(entries[i], nextPath);
+                        }
+                    });
+                }
+            }
+
+            // Read uploaded File and save into memory
+            addFileObject(file, virtualPath) {
+                if (file.name.toLowerCase().endsWith('.htsav')) {
+                    this.loadHtsavFile(file);
+                    return;
+                }
+                const reader = new FileReader();
+                const isText = this.isTextFile(file.name, file.type);
+
+                reader.onload = (e) => {
+                    const content = e.target.result;
+                    const blob = new Blob([file], { type: file.type || 'application/octet-stream' });
+                    
+                    // Revoke previous blob URL if overwriting
+                    if (this.files.has(virtualPath)) {
+                        URL.revokeObjectURL(this.files.get(virtualPath).blobUrl);
+                    }
+
+                    const fileRecord = {
+                        name: virtualPath,
+                        size: file.size,
+                        type: file.type || this.inferMimeType(file.name),
+                        content: content,
+                        isText: isText,
+                        blobUrl: URL.createObjectURL(blob),
+                        lastModified: Date.now()
+                    };
+
+                    this.files.set(virtualPath, fileRecord);
+                    this.renderFileList();
+                    this.updateStats();
+
+                    if (!this.selectedFilename) {
+                        this.selectFile(virtualPath);
+                    }
+                };
+
+                if (isText) {
+                    reader.readAsText(file);
+                } else {
+                    reader.readAsDataURL(file);
+                }
+            }
+
+            createNewFile() {
+                const input = document.getElementById('new-filename');
+                let filename = input.value.trim();
+                if (!filename) {
+                    this.showModal('Please enter a valid filename (e.g., index.html).');
+                    return;
+                }
+                if (!filename.includes('.')) {
+                    filename += '.html';
+                }
+
+                const defaultContent = filename.endsWith('.html')
+                    ? `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>${filename}</title>\n</head>\n<body>\n  <h1>Hello from ${filename}</h1>\n</body>\n</html>`
+                    : '';
+
+                const mimeType = this.inferMimeType(filename);
+                const blob = new Blob([defaultContent], { type: mimeType });
+
+                if (this.files.has(filename)) {
+                    URL.revokeObjectURL(this.files.get(filename).blobUrl);
+                }
+
+                this.files.set(filename, {
+                    name: filename,
+                    size: new Blob([defaultContent]).size,
+                    type: mimeType,
+                    content: defaultContent,
+                    isText: true,
+                    blobUrl: URL.createObjectURL(blob),
+                    lastModified: Date.now()
+                });
+
+                input.value = '';
+                this.renderFileList();
+                this.updateStats();
+                this.selectFile(filename);
+            }
+
+            selectFile(filename) {
+                if (!this.files.has(filename)) return;
+                this.selectedFilename = filename;
+                const record = this.files.get(filename);
+
+                const titleEl = document.getElementById('inspector-title');
+                const editorEl = document.getElementById('file-editor');
+                const launchBtn = document.getElementById('btn-launch');
+                const saveBtn = document.getElementById('btn-save');
+                const saveStatus = document.getElementById('save-status');
+
+                saveBtn.classList.add('hidden');
+                saveStatus.classList.add('hidden');
+                titleEl.textContent = filename;
+
+                if (record.isText) {
+                    editorEl.value = record.content;
+                    editorEl.disabled = false;
+                } else {
+                    editorEl.value = `[Binary / Media File: ${record.type}]\nSize: ${this.formatBytes(record.size)}\nData URL Preview:\n${record.content.substring(0, 120)}...`;
+                    editorEl.disabled = true;
+                }
+
+                if (filename.toLowerCase().endsWith('.html') || record.type.includes('html')) {
+                    launchBtn.classList.remove('hidden');
+                } else {
+                    launchBtn.classList.add('hidden');
+                }
+
+                this.renderFileList();
+            }
+
+            saveCurrentFile() {
+                if (!this.selectedFilename || !this.files.has(this.selectedFilename)) return;
+                const record = this.files.get(this.selectedFilename);
+                if (!record.isText) return;
+
+                const newContent = document.getElementById('file-editor').value;
+                URL.revokeObjectURL(record.blobUrl);
+
+                const blob = new Blob([newContent], { type: record.type });
+                record.content = newContent;
+                record.size = blob.size;
+                record.blobUrl = URL.createObjectURL(blob);
+                record.lastModified = Date.now();
+
+                document.getElementById('btn-save').classList.add('hidden');
+                this.renderFileList();
+                this.updateStats();
+
+                // Show subtle inline "Saved" status instead of blocking modal
+                const saveStatus = document.getElementById('save-status');
+                saveStatus.classList.remove('hidden');
+                clearTimeout(this.saveStatusTimer);
+                this.saveStatusTimer = setTimeout(() => {
+                    saveStatus.classList.add('hidden');
+                }, 2000);
+            }
+
+            launchSelected() {
+                if (!this.selectedFilename || !this.files.has(this.selectedFilename)) return;
+                this.openVirtualWindow(this.selectedFilename);
+            }
+
+            // Opens the HTML file in an about:blank window with full virtual file resolution & VFS bridge
+            openVirtualWindow(filename) {
+                const record = this.files.get(filename);
+                if (!record) return;
+
+                const win = window.open('about:blank', '_blank');
+                if (!win) {
+                    this.showModal('Popup blocked! Please allow popups for this page to open HTML files in about:blank.');
+                    return;
+                }
+
+                const baseDir = filename.includes('/') ? filename.substring(0, filename.lastIndexOf('/')) : '';
+
+                const resolveVirtualPath = (rawPath) => {
+                    if (!rawPath) return rawPath;
+                    const cleanPath = rawPath.split('?')[0].split('#')[0].trim();
+                    if (/^(https?:|data:|blob:|mailto:|tel:|#|javascript:)/i.test(cleanPath)) return null;
+
+                    const normalizedInput = cleanPath.replace(/^\.?\//, '');
+                    if (this.files.has(normalizedInput)) return normalizedInput;
+
+                    if (baseDir) {
+                        const parts = baseDir.split('/');
+                        const relParts = cleanPath.split('/');
+                        for (const p of relParts) {
+                            if (p === '.' || p === '') continue;
+                            if (p === '..') parts.pop();
+                            else parts.push(p);
+                        }
+                        const joined = parts.join('/');
+                        if (this.files.has(joined)) return joined;
+                    }
+
+                    for (const key of this.files.keys()) {
+                        if (key.endsWith('/' + normalizedInput) || key === normalizedInput) {
+                            return key;
+                        }
+                    }
+                    return null;
+                };
+
+                const findFileRecord = (rawPath) => {
+                    const resolved = resolveVirtualPath(rawPath);
+                    return resolved ? this.files.get(resolved) : null;
+                };
+
+                let processedHtml = record.content;
+
+                // 1. Inline local <link rel="stylesheet" href="...">
+                const linkTagRe = new RegExp('<link([^>]*?)href=["\']([^"\']+)["\']([^>]*?)>', 'gi');
+                processedHtml = processedHtml.replace(linkTagRe, (match, before, href, after) => {
+                    const isStylesheet = /rel=["']stylesheet["']/i.test(before + after) || href.toLowerCase().endsWith('.css');
+                    const rec = findFileRecord(href);
+                    if (rec && isStylesheet && rec.isText) {
+                        return `<style data-vfs-src="${rec.name}">\n${rec.content}\n</style>`;
+                    } else if (rec) {
+                        return `<link${before}href="${rec.content}"${after}>`;
+                    }
+                    return match;
+                });
+
+                // 2. Inline local <script src="..."> synchronously without literal closing tags in source
+                const openScriptTag = '<' + 'script';
+                const closeScriptTag = '<' + '/script>';
+                const scriptSrcRe = new RegExp(openScriptTag + '([^>]*?)src=["\']([^"\']+)["\']([^>]*?)>\\s*' + closeScriptTag, 'gi');
+                processedHtml = processedHtml.replace(scriptSrcRe, (match, before, src, after) => {
+                    const rec = findFileRecord(src);
+                    if (rec && rec.isText) {
+                        const safeJs = rec.content.split(closeScriptTag).join('<\\/script>');
+                        return `${openScriptTag}${before}${after} data-vfs-src="${rec.name}">\n${safeJs}\n${closeScriptTag}`;
+                    } else if (rec) {
+                        return `${openScriptTag}${before}src="${rec.content}"${after}>${closeScriptTag}`;
+                    }
+                    return match;
+                });
+
+                // 3. Rewrite static src / href / poster attributes pointing to local virtual files
+                const assetAttrRe = /\b(src|href|poster)=["']([^"']+)["']/gi;
+                processedHtml = processedHtml.replace(assetAttrRe, (match, attr, val) => {
+                    const rec = findFileRecord(val);
+                    if (!rec) return match;
+                    if (rec.isText) {
+                        const dataUri = `data:${rec.type};charset=utf-8,${encodeURIComponent(rec.content)}`;
+                        return `${attr}="${dataUri}"`;
+                    } else {
+                        return `${attr}="${rec.content}"`;
+                    }
+                });
+
+                // 4. Build VFS Bridge so launched HTML can access all stored files via window.VFS, fetch(), XHR, and Image
+                const vfsSnapshot = {};
+                for (const [key, val] of this.files.entries()) {
+                    vfsSnapshot[key] = {
+                        name: val.name,
+                        type: val.type,
+                        size: val.size,
+                        isText: val.isText,
+                        content: val.content
+                    };
+                }
+
+                const serializedVfs = JSON.stringify(vfsSnapshot).split(closeScriptTag).join('<\\/script>');
+                const serializedBaseDir = JSON.stringify(baseDir);
+
+                const vfsBridgeLines = [
+                    openScriptTag + '>',
+                    '(function() {',
+                    '  const __VFS_FILES__ = ' + serializedVfs + ';',
+                    '  const __VFS_BASE__ = ' + serializedBaseDir + ';',
+                    '  function resolveVfsKey(rawPath) {',
+                    '    if (!rawPath || typeof rawPath !== "string") return null;',
+                    '    const clean = rawPath.split("?")[0].split("#")[0].trim();',
+                    '    if (/^(https?:|data:|blob:|mailto:|tel:|#|javascript:)/i.test(clean)) return null;',
+                    '    const norm = clean.replace(/^\\.?\\//, "");',
+                    '    if (__VFS_FILES__[norm]) return norm;',
+                    '    if (__VFS_BASE__) {',
+                    '      const parts = __VFS_BASE__.split("/");',
+                    '      for (const p of clean.split("/")) {',
+                    '        if (p === "." || p === "") continue;',
+                    '        if (p === "..") parts.pop(); else parts.push(p);',
+                    '      }',
+                    '      const joined = parts.join("/");',
+                    '      if (__VFS_FILES__[joined]) return joined;',
+                    '    }',
+                    '    for (const k of Object.keys(__VFS_FILES__)) {',
+                    '      if (k.endsWith("/" + norm) || k === norm) return k;',
+                    '    }',
+                    '    return null;',
+                    '  }',
+                    '  function getAssetUrl(rawPath) {',
+                    '    const key = resolveVfsKey(rawPath);',
+                    '    if (!key) return null;',
+                    '    const rec = __VFS_FILES__[key];',
+                    '    if (!rec.isText) return rec.content;',
+                    '    return "data:" + rec.type + ";charset=utf-8," + encodeURIComponent(rec.content);',
+                    '  }',
+                    '  window.VFS = {',
+                    '    listFiles: () => Object.keys(__VFS_FILES__),',
+                    '    exists: (path) => !!resolveVfsKey(path),',
+                    '    readFile: (path) => { const k = resolveVfsKey(path); return k ? __VFS_FILES__[k].content : null; },',
+                    '    getFileUrl: (path) => getAssetUrl(path),',
+                    '    getMetadata: (path) => { const k = resolveVfsKey(path); if (!k) return null; const { name, type, size, isText } = __VFS_FILES__[k]; return { name, type, size, isText }; }',
+                    '  };',
+                    '  const origFetch = window.fetch;',
+                    '  window.fetch = function(input, init) {',
+                    '    const url = typeof input === "string" ? input : (input && input.url);',
+                    '    const key = resolveVfsKey(url);',
+                    '    if (key) {',
+                    '      const rec = __VFS_FILES__[key];',
+                    '      if (rec.isText) {',
+                    '        return Promise.resolve(new Response(rec.content, { status: 200, headers: { "Content-Type": rec.type } }));',
+                    '      } else {',
+                    '        return origFetch(rec.content);',
+                    '      }',
+                    '    }',
+                    '    return origFetch.apply(this, arguments);',
+                    '  };',
+                    '  const origSetAttr = Element.prototype.setAttribute;',
+                    '  Element.prototype.setAttribute = function(name, value) {',
+                    '    if ((name === "src" || name === "href") && typeof value === "string") {',
+                    '      const mapped = getAssetUrl(value);',
+                    '      if (mapped) value = mapped;',
+                    '    }',
+                    '    return origSetAttr.call(this, name, value);',
+                    '  };',
+                    '  const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");',
+                    '  if (imgDesc && imgDesc.set) {',
+                    '    Object.defineProperty(HTMLImageElement.prototype, "src", {',
+                    '      get: imgDesc.get,',
+                    '      set: function(v) { const m = getAssetUrl(v); imgDesc.set.call(this, m || v); }',
+                    '    });',
+                    '  }',
+                    '})();',
+                    closeScriptTag
+                ].join('\n');
+
+                // Inject VFS bridge into <head> or top of document
+                if (/<head[^>]*>/i.test(processedHtml)) {
+                    processedHtml = processedHtml.replace(/(<head[^>]*>)/i, `$1\n${vfsBridgeLines}`);
+                } else {
+                    processedHtml = `${vfsBridgeLines}\n${processedHtml}`;
+                }
+
+                win.document.open();
+                win.document.write(processedHtml);
+                win.document.close();
+            }
+
+            renderFileList() {
+                const tbody = document.getElementById('file-table-body');
+                const emptyState = document.getElementById('empty-state');
+                const badge = document.getElementById('file-count-badge');
+
+                tbody.innerHTML = '';
+                badge.textContent = `(${this.files.size})`;
+
+                if (this.files.size === 0) {
+                    emptyState.classList.remove('hidden');
+                    return;
+                }
+                emptyState.classList.add('hidden');
+
+                for (const [filename, record] of this.files.entries()) {
+                    const tr = document.createElement('tr');
+                    const isSelected = this.selectedFilename === filename;
+                    const isHtml = filename.toLowerCase().endsWith('.html') || record.type.includes('html');
+
+                    tr.className = `transition-colors cursor-pointer ${isSelected ? 'bg-cardbg/70 text-hoverwhite' : 'hover:bg-cardbg/30 text-textlight'}`;
+                    tr.onclick = (e) => {
+                        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') {
+                            this.selectFile(filename);
+                        }
+                    };
+
+                    tr.innerHTML = `
+                        <td class="p-3 text-center">
+                            <input type="checkbox" data-filename="${this.escapeHtml(filename)}" class="file-checkbox accent-neutral-700 cursor-pointer">
+                        </td>
+                        <td class="p-3 font-medium truncate max-w-[200px]" title="${this.escapeHtml(filename)}">${this.escapeHtml(filename)}</td>
+                        <td class="p-3 text-textmuted truncate max-w-[120px]">${this.escapeHtml(record.type)}</td>
+                        <td class="p-3 text-textmuted whitespace-nowrap">${this.formatBytes(record.size)}</td>
+                        <td class="p-3 text-right space-x-2 whitespace-nowrap">
+                            ${isHtml ? `<button onclick="app.openVirtualWindow('${this.escapeJs(filename)}')" class="text-textlight hover:text-hoverwhite border border-bordercol hover:border-textmuted px-2 py-0.5 rounded transition-colors cursor-pointer">Run</button>` : ''}
+                            <button onclick="app.deleteFile('${this.escapeJs(filename)}')" class="text-textmuted hover:text-hoverwhite transition-colors cursor-pointer">Delete</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                }
+            }
+
+            toggleSelectAll(masterCheckbox) {
+                const checkboxes = document.querySelectorAll('.file-checkbox');
+                checkboxes.forEach(cb => cb.checked = masterCheckbox.checked);
+            }
+
+            getCheckedFilenames() {
+                const checked = [];
+                document.querySelectorAll('.file-checkbox:checked').forEach(cb => {
+                    checked.push(cb.getAttribute('data-filename'));
+                });
+                return checked;
+            }
+
+            downloadSelected() {
+                const checked = this.getCheckedFilenames();
+                const targets = checked.length > 0 ? checked : (this.selectedFilename ? [this.selectedFilename] : []);
+                if (targets.length === 0) {
+                    this.showModal('Select at least one file to download.');
+                    return;
+                }
+
+                targets.forEach(name => {
+                    const rec = this.files.get(name);
+                    if (!rec) return;
+                    const a = document.createElement('a');
+                    a.href = rec.blobUrl;
+                    a.download = name.split('/').pop();
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                });
+            }
+
+            deleteSelected() {
+                const checked = this.getCheckedFilenames();
+                if (checked.length === 0) {
+                    this.showModal('Check the boxes next to the files you want to delete.');
+                    return;
+                }
+                checked.forEach(name => this.deleteFile(name, true));
+                document.getElementById('select-all').checked = false;
+                this.renderFileList();
+                this.updateStats();
+            }
+
+            deleteFile(filename, batch = false) {
+                if (!this.files.has(filename)) return;
+                const rec = this.files.get(filename);
+                URL.revokeObjectURL(rec.blobUrl);
+                this.files.delete(filename);
+
+                if (this.selectedFilename === filename) {
+                    this.selectedFilename = null;
+                    document.getElementById('inspector-title').textContent = 'No file selected';
+                    document.getElementById('file-editor').value = '';
+                    document.getElementById('btn-save').classList.add('hidden');
+                    document.getElementById('save-status').classList.add('hidden');
+                    document.getElementById('btn-launch').classList.add('hidden');
+                }
+
+                if (!batch) {
+                    this.renderFileList();
+                    this.updateStats();
+                }
+            }
+
+            async getHtsavCryptoKey() {
+                const rawKey = new Uint8Array([
+                    0x48, 0x54, 0x53, 0x41, 0x56, 0x9c, 0x31, 0xe7,
+                    0x7a, 0x14, 0xd8, 0x52, 0x0f, 0x8b, 0x63, 0xc9,
+                    0x2e, 0xa4, 0x55, 0x19, 0xf0, 0x6d, 0x82, 0x3b,
+                    0x71, 0xc4, 0x0a, 0x95, 0xe2, 0x47, 0x68, 0xbd
+                ]);
+                return window.crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+            }
+            xorStreamTransform(bytes, nonce) {
+                const out = new Uint8Array(bytes.length);
+                let s = 0x9e3779b9;
+                for (let i = 0; i < nonce.length; i++) {
+                    s = (Math.imul(s ^ nonce[i], 0x85ebca6b) >>> 0);
+                }
+                for (let i = 0; i < bytes.length; i++) {
+                    s ^= s << 13;
+                    s ^= s >>> 17;
+                    s ^= s << 5;
+                    out[i] = bytes[i] ^ ((s >>> ((i & 3) * 8)) & 0xff);
+                }
+                return out;
+            }
+            async encodeHtsavPayload(plainBytes) {
+                const nonce = new Uint8Array(12);
+                window.crypto.getRandomValues(nonce);
+                if (window.crypto && window.crypto.subtle) {
+                    const key = await this.getHtsavCryptoKey();
+                    const cipherBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plainBytes);
+                    const cipherBytes = new Uint8Array(cipherBuf);
+                    const out = new Uint8Array(8 + 12 + cipherBytes.length);
+                    out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x01, 0x00, 0x00], 0);
+                    out.set(nonce, 8);
+                    out.set(cipherBytes, 20);
+                    return out;
+                }
+                const obfuscated = this.xorStreamTransform(plainBytes, nonce);
+                const out = new Uint8Array(8 + 12 + obfuscated.length);
+                out.set([0x48, 0x54, 0x53, 0x41, 0x56, 0x02, 0x00, 0x00], 0);
+                out.set(nonce, 8);
+                out.set(obfuscated, 20);
+                return out;
+            }
+            async decodeHtsavPayload(buffer) {
+                const bytes = new Uint8Array(buffer);
+                if (bytes.length < 21) throw new Error('Invalid .htsav file');
+                const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+                if (magic !== 'HTSAV') throw new Error('Unrecognized .htsav header');
+                const version = bytes[5];
+                const nonce = bytes.slice(8, 20);
+                const body = bytes.slice(20);
+                if (version === 1) {
+                    if (!window.crypto || !window.crypto.subtle) {
+                        throw new Error('AES-GCM requires a secure (HTTPS) context to open this .htsav file.');
+                    }
+                    const key = await this.getHtsavCryptoKey();
+                    const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, body);
+                    return new Uint8Array(plainBuf);
+                }
+                if (version === 2) {
+                    return this.xorStreamTransform(body, nonce);
+                }
+                throw new Error('Unsupported .htsav version');
+            }
+            async saveHtsav() {
+                if (this.files.size === 0) {
+                    this.showModal('No files to save. Upload or create at least one file first.');
+                    return;
+                }
+                if (this.selectedFilename && !document.getElementById('btn-save').classList.contains('hidden')) {
+                    this.saveCurrentFile();
+                }
+                try {
+                    const entries = [];
+                    for (const rec of this.files.values()) {
+                        entries.push({
+                            name: rec.name,
+                            type: rec.type,
+                            size: rec.size,
+                            isText: rec.isText,
+                            content: rec.content,
+                            lastModified: rec.lastModified
+                        });
+                    }
+                    const jsonStr = JSON.stringify({ v: 1, files: entries });
+                    const plainBytes = new TextEncoder().encode(jsonStr);
+                    const packed = await this.encodeHtsavPayload(plainBytes);
+                    const blob = new Blob([packed], { type: 'application/octet-stream' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `vfsdrive-${new Date().toISOString().slice(0, 10)}.htsav`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                } catch (err) {
+                    this.showModal('Failed to save .htsav archive: ' + (err && err.message ? err.message : 'Unknown error'));
+                }
+            }
+            async loadHtsavFile(file) {
+                try {
+                    const buffer = await file.arrayBuffer();
+                    const plainBytes = await this.decodeHtsavPayload(buffer);
+                    const parsed = JSON.parse(new TextDecoder().decode(plainBytes));
+                    if (!parsed || !Array.isArray(parsed.files)) {
+                        throw new Error('Corrupted .htsav payload');
+                    }
+                    let restored = 0;
+                    for (const item of parsed.files) {
+                        if (!item || typeof item.name !== 'string') continue;
+                        if (this.files.has(item.name)) {
+                            URL.revokeObjectURL(this.files.get(item.name).blobUrl);
+                        }
+                        let blob;
+                        if (item.isText) {
+                            blob = new Blob([item.content], { type: item.type || 'text/plain' });
+                        } else {
+                            const res = await fetch(item.content);
+                            blob = await res.blob();
+                        }
+                        this.files.set(item.name, {
+                            name: item.name,
+                            size: typeof item.size === 'number' ? item.size : blob.size,
+                            type: item.type || this.inferMimeType(item.name),
+                            content: item.content,
+                            isText: Boolean(item.isText),
+                            blobUrl: URL.createObjectURL(blob),
+                            lastModified: item.lastModified || Date.now()
+                        });
+                        restored++;
+                    }
+                    this.renderFileList();
+                    this.updateStats();
+                    if (!this.selectedFilename && restored > 0) {
+                        const firstKey = this.files.keys().next().value;
+                        if (firstKey) this.selectFile(firstKey);
+                    }
+                } catch (err) {
+                    this.showModal('Could not open .htsav file: ' + (err && err.message ? err.message : 'Invalid format'));
+                }
+            }
+            clearStorage() {
+                for (const rec of this.files.values()) {
+                    URL.revokeObjectURL(rec.blobUrl);
+                }
+                this.files.clear();
+                this.selectedFilename = null;
+                document.getElementById('inspector-title').textContent = 'No file selected';
+                document.getElementById('file-editor').value = '';
+                document.getElementById('btn-save').classList.add('hidden');
+                document.getElementById('save-status').classList.add('hidden');
+                document.getElementById('btn-launch').classList.add('hidden');
+                document.getElementById('select-all').checked = false;
+                this.renderFileList();
+                this.updateStats();
+            }
+
+            updateStats() {
+                let totalBytes = 0;
+                for (const rec of this.files.values()) {
+                    totalBytes += rec.size;
+                }
+                const count = this.files.size;
+                document.getElementById('storage-stats').textContent = `${count} file${count === 1 ? '' : 's'} stored (${this.formatBytes(totalBytes)})`;
+            }
+
+            isTextFile(filename, mimeType) {
+                if (mimeType && (mimeType.startsWith('text/') || mimeType.includes('json') || mimeType.includes('javascript') || mimeType.includes('xml') || mimeType.includes('svg'))) {
+                    return true;
+                }
+                const ext = filename.split('.').pop().toLowerCase();
+                return ['html', 'htm', 'css', 'js', 'mjs', 'ts', 'jsx', 'tsx', 'json', 'txt', 'md', 'svg', 'xml', 'csv', 'yaml', 'yml', 'ini', 'env'].includes(ext);
+            }
+
+            inferMimeType(filename) {
+                const ext = filename.split('.').pop().toLowerCase();
+                const map = {
+                    html: 'text/html',
+                    htm: 'text/html',
+                    css: 'text/css',
+                    js: 'application/javascript',
+                    json: 'application/json',
+                    txt: 'text/plain',
+                    svg: 'image/svg+xml',
+                    png: 'image/png',
+                    jpg: 'image/jpeg',
+                    jpeg: 'image/jpeg',
+                    gif: 'image/gif',
+                    webp: 'image/webp',
+                    mp3: 'audio/mpeg',
+                    wav: 'audio/wav',
+                    mp4: 'video/mp4'
+                };
+                return map[ext] || 'application/octet-stream';
+            }
+
+            formatBytes(bytes) {
+                if (bytes === 0) return '0 B';
+                const k = 1024;
+                const sizes = ['B', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+            }
+
+            escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            escapeJs(str) {
+                return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            }
+
+            showModal(message) {
+                document.getElementById('modal-message').textContent = message;
+                const overlay = document.getElementById('modal-overlay');
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+            }
+
+            closeModal() {
+                const overlay = document.getElementById('modal-overlay');
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }
+        }
+
+        window.app = new VirtualFileSystemDrive();
+    </script>
+
+<script>
+// Global Runtime injected into eligible geg.zone HTML pages
+(function () {
+  const AUTH_SESSION_KEY = '__ng_auth_session__';
+  const MAX_VISIT_HISTORY = 150;
+
+  function isHardReloadKeyEvent(e) {
+    return Boolean(e && (e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R'));
+  }
+
+  function clearAuthSession(sessionStore, localStore) {
+    try { if (sessionStore) sessionStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+    try { if (localStore) localStore.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+  }
+
+  function getClientEnvironment(userAgent) {
+    const ua = typeof userAgent === 'string'
+      ? userAgent
+      : (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    let os = 'Unknown OS';
+    let browser = 'Unknown Browser';
+
+    if (ua.indexOf('Android') !== -1) os = 'Android';
+    else if (/iPhone|iPad|iPod|like Mac/i.test(ua)) os = 'iOS';
+    else if (ua.indexOf('Win') !== -1) os = 'Windows';
+    else if (ua.indexOf('Mac') !== -1) os = 'macOS';
+    else if (ua.indexOf('Linux') !== -1) os = 'Linux';
+
+    if (ua.indexOf('Firefox') !== -1) browser = 'Mozilla Firefox';
+    else if (ua.indexOf('SamsungBrowser') !== -1) browser = 'Samsung Internet';
+    else if (ua.indexOf('Opera') !== -1 || ua.indexOf('OPR') !== -1) browser = 'Opera';
+    else if (ua.indexOf('Trident') !== -1) browser = 'Internet Explorer';
+    else if (ua.indexOf('Edge') !== -1 || ua.indexOf('Edg') !== -1) browser = 'Microsoft Edge';
+    else if (ua.indexOf('Chrome') !== -1) browser = 'Google Chrome';
+    else if (ua.indexOf('Safari') !== -1) browser = 'Apple Safari';
+
+    return { os, browser };
+  }
+
+  function sanitizeIpKey(ip) {
+    return String(ip || 'unknown').trim().replace(/[^a-zA-Z0-9_\-\.:]/g, '_');
+  }
+
+  function normalizeGeoDetails(raw) {
+    const ip = raw.ip;
+    return {
+      ip,
+      type: raw.type || (ip && ip.includes(':') ? 'IPv6' : 'IPv4'),
+      continent: raw.continent || '-',
+      country: raw.country || '-',
+      country_code: raw.country_code || '',
+      region: raw.region || '-',
+      city: raw.city || '-',
+      latitude: raw.latitude || 0,
+      longitude: raw.longitude || 0,
+      postal: raw.postal || 'N/A',
+      calling_code: raw.calling_code || 'N/A',
+      connection: {
+        asn: raw.asn || 'N/A',
+        isp: raw.isp || raw.org || 'N/A',
+        org: raw.org || raw.isp || 'N/A',
+        domain: raw.domain || 'N/A'
+      },
+      timezone: {
+        id: raw.timezoneId || 'UTC',
+        offset: raw.timezoneOffset || 'UTC'
+      }
+    };
+  }
+
+  async function fetchIpDetails(fetchImpl) {
+    const doFetch = fetchImpl || fetch;
+    const providers = [
+      {
+        url: 'https://ipwho.is/',
+        parse: (j) => j && j.success !== false && normalizeGeoDetails({
+          ip: j.ip, type: j.type, continent: j.continent, country: j.country,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.calling_code ? `+${j.calling_code}` : 'N/A',
+          asn: j.connection?.asn ? `AS${j.connection.asn}` : 'N/A',
+          isp: j.connection?.isp, org: j.connection?.org, domain: j.connection?.domain,
+          timezoneId: j.timezone?.id, timezoneOffset: j.timezone?.utc
+        })
+      },
+      {
+        url: 'https://ipapi.co/json/',
+        parse: (j) => j && !j.error && normalizeGeoDetails({
+          ip: j.ip, type: j.version, continent: j.continent_code, country: j.country_name,
+          country_code: j.country_code, region: j.region, city: j.city,
+          latitude: j.latitude, longitude: j.longitude, postal: j.postal,
+          calling_code: j.country_calling_code, asn: j.asn, isp: j.org, org: j.org,
+          timezoneId: j.timezone, timezoneOffset: j.utc_offset
+        })
+      }
+    ];
+
+    for (const provider of providers) {
+      try {
+        const res = await doFetch(provider.url);
+        if (!res.ok) continue;
+        const parsed = provider.parse(await res.json());
+        if (parsed) return parsed;
+      } catch (_) {}
+    }
+
+    return null;
+  }
+
+  function buildUpdatedVisitHistory(prevData, currentVisit, clientEnv, maxEntries = MAX_VISIT_HISTORY) {
+    const prevHistory = Array.isArray(prevData && prevData.visitHistory)
+      ? prevData.visitHistory
+      : [{
+          time: (prevData && prevData.isoTime) || currentVisit.time,
+          pageUrl: (prevData && prevData.pageUrl) || '-',
+          referrer: (prevData && prevData.referrer) || 'direct',
+          browser: (prevData && prevData.browser) || (clientEnv && clientEnv.browser) || 'Unknown Browser',
+          os: (prevData && prevData.os) || (clientEnv && clientEnv.os) || 'Unknown OS',
+          screen: (prevData && prevData.screenResolution) || '-'
+        }];
+    return [...prevHistory, currentVisit].slice(-maxEntries);
+  }
+
+  function shouldTriggerReload(payload, pageBootTs, { active = false, handledReloadId = null } = {}) {
+    if (active || !payload) return false;
+    if (!(Number(payload.triggeredAt) > pageBootTs)) return false;
+    if (payload.reloadId && payload.reloadId === handledReloadId) return false;
+    return true;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      AUTH_SESSION_KEY,
+      MAX_VISIT_HISTORY,
+      isHardReloadKeyEvent,
+      clearAuthSession,
+      getClientEnvironment,
+      sanitizeIpKey,
+      normalizeGeoDetails,
+      fetchIpDetails,
+      buildUpdatedVisitHistory,
+      shouldTriggerReload
+    };
+    return;
+  }
+
+  if (window.__NG_GLOBAL_LOADED__ || window.name === '__ng_admin_preview__') return;
+  window.__NG_GLOBAL_LOADED__ = true;
+
+  // Reset protected-content auth session on hard reload (Ctrl+Shift+R / Cmd+Shift+R)
+  // and block DevTools / View Source / Save shortcuts
+  window.addEventListener('keydown', function (e) {
+    if (isHardReloadKeyEvent(e)) {
+      clearAuthSession(window.sessionStorage, window.localStorage);
+      return;
+    }
+    const key = String(e.key || '').toLowerCase();
+    const isF12 = e.key === 'F12' || e.keyCode === 123;
+    const isDevToolsShortcut =
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'i' || key === 'j' || key === 'c' || key === 'k')) ||
+      (e.metaKey && e.altKey && (key === 'i' || key === 'j' || key === 'c')) ||
+      ((e.ctrlKey || e.metaKey) && !e.shiftKey && (key === 'u' || key === 's'));
+    if (isF12 || isDevToolsShortcut) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+
+  window.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    return false;
+  }, true);
+
+  const PAGE_BOOT_TS = Date.now();
+  let reloadCountdownActive = false;
+  let handledReloadId = null;
+
+  function forceReloadNow() {
+    try {
+      window.onbeforeunload = null;
+      window.onunload = null;
+      window.alert = function () {};
+      window.confirm = function () { return true; };
+      window.prompt = function () { return null; };
+      const origAdd = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (type, listener, opts) {
+        if (type === 'beforeunload' || type === 'unload') return;
+        return origAdd.call(this, type, listener, opts);
+      };
+      // Strip any existing beforeunload listeners by replacing window.onbeforeunload
+      Object.defineProperty(window, 'onbeforeunload', {
+        configurable: true,
+        get: () => null,
+        set: () => {}
+      });
+    } catch (_) {}
+    try {
+      window.location.reload();
+    } catch (_) {
+      window.location.href = window.location.href;
+    }
+  }
+
+  function startReloadCountdown(reloadId) {
+    if (reloadCountdownActive || (reloadId && reloadId === handledReloadId)) return;
+    reloadCountdownActive = true;
+    handledReloadId = reloadId || String(Date.now());
+
+    const overlay = document.createElement('div');
+    overlay.id = '__ng_force_reload_overlay__';
+    overlay.style.cssText = [
+      'position:fixed',
+      'top:20px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'z-index:2147483646',
+      'background:rgba(12,12,18,0.92)',
+      'backdrop-filter:blur(14px)',
+      '-webkit-backdrop-filter:blur(14px)',
+      'border:1px solid rgba(255,255,255,0.2)',
+      'border-radius:14px',
+      'padding:16px 24px',
+      'color:#ffffff',
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+      'box-shadow:0 20px 50px rgba(0,0,0,0.75)',
+      'text-align:center',
+      'min-width:300px',
+      'max-width:90vw',
+      'pointer-events:auto'
+    ].join(';');
+
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;letter-spacing:0.02em;';
+    title.textContent = 'Page Reload Required — Save Your Work!';
+
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:12px;color:#cbd5e1;';
+
+    let remaining = 5;
+    sub.textContent = `Reloading automatically in ${remaining}s...`;
+
+    overlay.appendChild(title);
+    overlay.appendChild(sub);
+    (document.body || document.documentElement).appendChild(overlay);
+
+    const timer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(timer);
+        sub.textContent = 'Reloading now...';
+        forceReloadNow();
+      } else {
+        sub.textContent = `Reloading automatically in ${remaining}s...`;
+      }
+    }, 1000);
+  }
+
+  const CAPTCHA_KEY = '__ng_captcha_verified__';
+  const CAPTCHA_TTL_MS = 24 * 60 * 60 * 1000;
+  let pendingCaptchaState = null;
+  let syncCaptchaToFirestore = null;
+
+  function isCaptchaVerified() {
+    try {
+      const raw = localStorage.getItem(CAPTCHA_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts || (Date.now() - Number(parsed.ts)) >= CAPTCHA_TTL_MS) {
+        localStorage.removeItem(CAPTCHA_KEY);
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveCaptchaVerified() {
+    try {
+      localStorage.setItem(CAPTCHA_KEY, JSON.stringify({ ts: Date.now() }));
+    } catch (_) {}
+    pendingCaptchaState = 'passed';
+    if (typeof syncCaptchaToFirestore === 'function') {
+      syncCaptchaToFirestore('passed');
+    }
+  }
+
+  async function saveCaptchaFailedAndReload() {
+    try { localStorage.removeItem(CAPTCHA_KEY); } catch (_) {}
+    pendingCaptchaState = 'failed';
+    if (typeof syncCaptchaToFirestore === 'function') {
+      await Promise.race([
+        syncCaptchaToFirestore('failed'),
+        new Promise((r) => setTimeout(r, 700))
+      ]);
+    } else {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    forceReloadNow();
+  }
+
+  if (typeof document !== 'undefined' && !window.__NG_CORNER_LOADER_INIT__) {
+    window.__NG_CORNER_LOADER_INIT__ = true;
+    const frames = ["\u2596", "\u2598", "\u259D", "\u2597"];
+    let idx = 0;
+    function ensureCornerLoader() {
+      let el = document.getElementById('__ng_corner_loader__');
+      if (!el && (document.body || document.documentElement)) {
+        el = document.createElement('div');
+        el.id = '__ng_corner_loader__';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:2147483647;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:16px;line-height:1;color:#a1a1aa;';
+        el.textContent = frames[idx % frames.length];
+        (document.body || document.documentElement).appendChild(el);
+      }
+      return el;
+    }
+    ensureCornerLoader();
+    setInterval(function () {
+      const el = ensureCornerLoader();
+      if (el) el.textContent = frames[idx++ % frames.length];
+    }, 100);
+  }
+
+  if (typeof document !== 'undefined' && !isCaptchaVerified()) {
+    document.documentElement.classList.add('__ng_cap_locked__');
+    const lockStyle = document.createElement('style');
+    lockStyle.id = '__ng_cap_lock_style__';
+    lockStyle.textContent = `
+      html.__ng_cap_locked__,
+      html.__ng_cap_locked__ body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        overflow: hidden !important;
+        background: #09090b !important;
+      }
+      html.__ng_cap_locked__ body > *:not(#__ng_captcha_overlay__):not(#__ng_corner_loader__) {
+        display: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(lockStyle);
+  }
+
+  function unlockCaptchaPage() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.remove('__ng_cap_locked__');
+    const lockStyle = document.getElementById('__ng_cap_lock_style__');
+    if (lockStyle) lockStyle.remove();
+  }
+
+  function mountSliderCaptcha() {
+    if (typeof document === 'undefined') return;
+    if (isCaptchaVerified()) {
+      unlockCaptchaPage();
+      return;
+    }
+    if (document.getElementById('__ng_captcha_overlay__')) return;
+
+    const TOTAL_STEPS = 5;
+    const MAX_MISSES = 5;
+    const STEP = 5;
+
+    let step = 0;
+    let misses = 0;
+    let current = 0;
+    let targetVal = 0;
+    let active = false;
+    let locked = false;
+
+    let smoothPct = 0;
+    let velPct = 0;
+    let scaleY = 1;
+    let velScaleY = 0;
+    let rafId = null;
+    let lastTs = 0;
+
+    function pickTarget(prev) {
+      let next = 0;
+      for (let i = 0; i < 16; i++) {
+        next = (Math.floor(Math.random() * 16) + 3) * STEP;
+        if (Math.abs(next - prev) >= 15) break;
+      }
+      return next;
+    }
+    targetVal = pickTarget(-100);
+
+    const style = document.createElement('style');
+    style.id = '__ng_captcha_style__';
+    style.textContent = `
+      #__ng_captcha_overlay__ {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483640;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: #09090b;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+        color: #fafafa;
+        transition: opacity 0.2s ease;
+        box-sizing: border-box;
+      }
+      #__ng_captcha_overlay__ * { box-sizing: border-box; }
+      .__ng_rs_wrap__ {
+        width: 100%;
+        max-width: 360px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .__ng_rs_wrap__.shake {
+        animation: __ng_rs_shake__ 0.28s ease both;
+      }
+      @keyframes __ng_rs_shake__ {
+        20%, 60% { transform: translateX(-4px); }
+        40%, 80% { transform: translateX(4px); }
+      }
+      .__ng_rs_head__ {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        color: #a1a1aa;
+      }
+      .__ng_rs_val__ {
+        font-variant-numeric: tabular-nums;
+        color: #fafafa;
+        font-weight: 500;
+      }
+      .__ng_rs_track__ {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: 40px;
+        width: 100%;
+        border-radius: 8px;
+        background: #18181b;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: grab;
+      }
+      .__ng_rs_track__.dragging { cursor: grabbing; }
+      .__ng_rs_fill__ {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 0%;
+        background: rgba(250, 250, 250, 0.15);
+        pointer-events: none;
+      }
+      .__ng_rs_ticks__ {
+        position: absolute;
+        inset: 0 8px;
+        pointer-events: none;
+      }
+      .__ng_rs_tick__ {
+        position: absolute;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(250, 250, 250, 0.25);
+        transform: translate(-50%, -50%);
+      }
+      .__ng_rs_tick__.target {
+        width: 6px;
+        height: 6px;
+        background: #22c55e;
+        box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+      }
+      .__ng_rs_thumb__ {
+        position: absolute;
+        top: 50%;
+        left: 0%;
+        width: 6px;
+        height: 20px;
+        border-radius: 2px;
+        background: #fafafa;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+      }
+      .__ng_rs_foot__ {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #71717a;
+        min-height: 16px;
+      }
+      .__ng_rs_status__.ok { color: #4ade80; }
+      .__ng_rs_status__.err { color: #f87171; }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+
+    const overlay = document.createElement('div');
+    overlay.id = '__ng_captcha_overlay__';
+    overlay.innerHTML = `
+      <div class="__ng_rs_wrap__" id="__ng_rs_wrap__">
+        <div class="__ng_rs_head__">
+          <span id="__ng_rs_prompt__">Slide to ${targetVal}</span>
+          <span class="__ng_rs_val__" id="__ng_rs_val__">0</span>
+        </div>
+        <div class="__ng_rs_track__" id="__ng_rs_track__" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="__ng_rs_fill__" id="__ng_rs_fill__"></div>
+          <div class="__ng_rs_ticks__" id="__ng_rs_ticks__"></div>
+          <div class="__ng_rs_thumb__" id="__ng_rs_thumb__"></div>
+        </div>
+        <div class="__ng_rs_foot__">
+          <span id="__ng_rs_step__">1 / ${TOTAL_STEPS}</span>
+          <span class="__ng_rs_status__" id="__ng_rs_status__"></span>
+        </div>
+      </div>
+    `;
+    (document.body || document.documentElement).appendChild(overlay);
+
+    const wrapEl = document.getElementById('__ng_rs_wrap__');
+    const promptEl = document.getElementById('__ng_rs_prompt__');
+    const valEl = document.getElementById('__ng_rs_val__');
+    const trackEl = document.getElementById('__ng_rs_track__');
+    const fillEl = document.getElementById('__ng_rs_fill__');
+    const ticksEl = document.getElementById('__ng_rs_ticks__');
+    const thumbEl = document.getElementById('__ng_rs_thumb__');
+    const stepEl = document.getElementById('__ng_rs_step__');
+    const statusEl = document.getElementById('__ng_rs_status__');
+
+    const tickMap = [];
+    for (let v = 0; v <= 100; v += STEP) {
+      const dot = document.createElement('span');
+      dot.className = '__ng_rs_tick__';
+      dot.style.left = `${v}%`;
+      ticksEl.appendChild(dot);
+      tickMap.push({ v, dot });
+    }
+
+    function updateMeta() {
+      promptEl.textContent = `Slide to ${targetVal}`;
+      valEl.textContent = String(current);
+      stepEl.textContent = `${Math.min(step + 1, TOTAL_STEPS)} / ${TOTAL_STEPS}`;
+      trackEl.setAttribute('aria-valuenow', String(current));
+      for (const item of tickMap) {
+        item.dot.classList.toggle('target', item.v === targetVal);
+      }
+    }
+
+    function tick(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+
+      const fPos = -700 * (smoothPct - current) - 50 * velPct;
+      velPct += (fPos / 0.5) * dt;
+      smoothPct += velPct * dt;
+
+      const targetScale = active ? 1.35 : 1;
+      const fScale = -500 * (scaleY - targetScale) - 14 * velScaleY;
+      velScaleY += (fScale / 0.7) * dt;
+      scaleY += velScaleY * dt;
+
+      const clampedPos = Math.max(0, Math.min(100, smoothPct));
+      fillEl.style.width = `${clampedPos}%`;
+      thumbEl.style.left = `${clampedPos}%`;
+      thumbEl.style.transform = `translateX(${-clampedPos}%) translateY(-50%) scaleY(${scaleY})`;
+
+      if (document.body.contains(overlay)) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function valueFromX(clientX) {
+      const rect = trackEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return Math.max(0, Math.min(100, Math.round((ratio * 100) / STEP) * STEP));
+    }
+
+    trackEl.addEventListener('pointerdown', (e) => {
+      if (locked) return;
+      active = true;
+      trackEl.classList.add('dragging');
+      try { trackEl.setPointerCapture(e.pointerId); } catch (_) {}
+      current = valueFromX(e.clientX);
+      updateMeta();
+    });
+
+    trackEl.addEventListener('pointermove', (e) => {
+      if (!active || locked) return;
+      current = valueFromX(e.clientX);
+      updateMeta();
+    });
+
+    function finishDrag() {
+      if (!active || locked) return;
+      active = false;
+      trackEl.classList.remove('dragging');
+
+      if (current === targetVal) {
+        step++;
+        if (step >= TOTAL_STEPS) {
+          locked = true;
+          updateMeta();
+          statusEl.className = '__ng_rs_status__ ok';
+          statusEl.textContent = 'Verified';
+          saveCaptchaVerified();
+          unlockCaptchaPage();
+          setTimeout(() => {
+            overlay.style.opacity = '0';
+            overlay.style.pointerEvents = 'none';
+            setTimeout(() => {
+              if (rafId) cancelAnimationFrame(rafId);
+              overlay.remove();
+              style.remove();
+            }, 220);
+          }, 250);
+          return;
+        }
+        statusEl.className = '__ng_rs_status__ ok';
+        statusEl.textContent = `${step}/${TOTAL_STEPS}`;
+        current = 0;
+        targetVal = pickTarget(targetVal);
+        updateMeta();
+      } else {
+        misses++;
+        wrapEl.classList.remove('shake');
+        void wrapEl.offsetWidth;
+        wrapEl.classList.add('shake');
+        if (misses >= MAX_MISSES) {
+          locked = true;
+          statusEl.className = '__ng_rs_status__ err';
+          statusEl.textContent = 'Failed — reloading...';
+          current = 0;
+          updateMeta();
+          saveCaptchaFailedAndReload();
+          return;
+        }
+        statusEl.className = '__ng_rs_status__ err';
+        statusEl.textContent = `Missed (${MAX_MISSES - misses} left)`;
+        current = 0;
+        targetVal = pickTarget(targetVal);
+        updateMeta();
+      }
+    }
+
+    trackEl.addEventListener('pointerup', finishDrag);
+    trackEl.addEventListener('pointercancel', finishDrag);
+
+    updateMeta();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  async function boot() {
+    try {
+      const [
+        { initializeApp },
+        { getAuth, signInAnonymously },
+        { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, increment, serverTimestamp, onSnapshot, deleteDoc }
+      ] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js')
+      ]);
+
+      // 1. IP Logger (iplogger1-b3f9f)
+      const ipApp = initializeApp({
+        apiKey: 'AIzaSyA0RaDyVNc-ssJUlNfRbW7Stu7N6W1oBJs',
+        authDomain: 'iplogger1-b3f9f.firebaseapp.com',
+        projectId: 'iplogger1-b3f9f',
+        storageBucket: 'iplogger1-b3f9f.firebasestorage.app',
+        messagingSenderId: '189281789381',
+        appId: '1:189281789381:web:ece4cc3f0d3232da5117ac'
+      }, 'notgreg-iplogger');
+
+      const ipAuth = getAuth(ipApp);
+      const ipDb = getFirestore(ipApp);
+
+      // 2. Site Control & Remote Draw (marblemultiplayer)
+      const ctrlApp = initializeApp({
+        apiKey: 'AIzaSyAdCQ-mAfIBcOykXRYIdnz-SG74ATgIwcQ',
+        authDomain: 'marblemultiplayer.firebaseapp.com',
+        projectId: 'marblemultiplayer',
+        storageBucket: 'marblemultiplayer.firebasestorage.app',
+        messagingSenderId: '769816358859',
+        appId: '1:769816358859:web:82a345e8a8ff12080b904e'
+      }, 'notgreg-control');
+
+      const ctrlAuth = getAuth(ctrlApp);
+      const ctrlDb = getFirestore(ctrlApp);
+
+      const clientEnv = getClientEnvironment();
+      window.__NG_CLIENT_INFO__ = {
+        ip: '...',
+        country: '',
+        city: '',
+        browser: clientEnv.browser,
+        os: clientEnv.os
+      };
+
+      // Run IP logger
+      (async () => {
+        try {
+          const data = await fetchIpDetails();
+          if (!data || !data.ip) return;
+          window.__NG_CLIENT_INFO__.ip = data.ip;
+          window.__NG_CLIENT_INFO__.country = data.country || '';
+          window.__NG_CLIENT_INFO__.city = data.city || '';
+
+          if (window.__NG_IP_LOGGED__) return;
+          window.__NG_IP_LOGGED__ = true;
+
+          let user = null;
+          try {
+            const cred = await signInAnonymously(ipAuth);
+            user = cred.user;
+          } catch (_) {}
+
+          const ipKey = sanitizeIpKey(data.ip);
+          const ipDocRef = doc(ipDb, 'iplogs', ipKey);
+          const captchaNow = isCaptchaVerified();
+          const currentVisit = {
+            time: new Date().toISOString(),
+            pageUrl: window.location.href,
+            referrer: document.referrer || 'direct',
+            browser: clientEnv.browser,
+            os: clientEnv.os,
+            screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
+            captchaPassed: captchaNow
+          };
+
+          syncCaptchaToFirestore = async function (state) {
+            try {
+              const passed = state === 'passed' || state === true;
+              const failed = state === 'failed';
+              await updateDoc(ipDocRef, {
+                captchaPassed: passed,
+                captchaTag: passed ? 'Passed' : (failed ? 'Failed' : 'Not Passed'),
+                ...(passed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+                ...(failed ? { captchaFailedAt: new Date().toISOString() } : {})
+              });
+            } catch (_) {}
+          };
+
+          const existingSnap = await getDoc(ipDocRef);
+          const resolvedPassed = pendingCaptchaState === 'passed' || (pendingCaptchaState !== 'failed' && captchaNow);
+          const resolvedFailed = pendingCaptchaState === 'failed';
+          const resolvedTag = resolvedPassed ? 'Passed' : (resolvedFailed ? 'Failed' : 'Not Passed');
+          if (existingSnap.exists()) {
+            const prevData = existingSnap.data();
+            const updatedHistory = buildUpdatedVisitHistory(prevData, currentVisit, clientEnv);
+            try {
+              await updateDoc(ipDocRef, {
+                visitCount: increment(1),
+                lastVisit: serverTimestamp(),
+                lastIsoTime: currentVisit.time,
+                lastPageUrl: currentVisit.pageUrl,
+                lastReferrer: currentVisit.referrer,
+                lastBrowser: clientEnv.browser,
+                lastOs: clientEnv.os,
+                captchaPassed: resolvedPassed,
+                captchaTag: resolvedTag,
+                ...(resolvedPassed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+                ...(resolvedFailed ? { captchaFailedAt: new Date().toISOString() } : {}),
+                visitHistory: updatedHistory
+              });
+            } catch (_) {
+              await addDoc(collection(ipDb, 'iplogs'), {
+                ...data,
+                ...currentVisit,
+                captchaPassed: resolvedPassed,
+                captchaTag: resolvedTag,
+                createdAt: serverTimestamp(),
+                isoTime: currentVisit.time
+              });
+            }
+          } else {
+            await setDoc(ipDocRef, {
+              uid: user ? user.uid : 'anonymous',
+              ip: data.ip || 'Unknown',
+              type: data.type || 'IPv4',
+              country: data.country || 'Unknown',
+              countryCode: data.country_code || 'Unknown',
+              region: data.region || 'Unknown',
+              city: data.city || 'Unknown',
+              postal: data.postal || 'N/A',
+              latitude: Number(data.latitude) || 0,
+              longitude: Number(data.longitude) || 0,
+              continent: data.continent || 'Unknown',
+              callingCode: data.calling_code || 'N/A',
+              isp: data.connection?.isp || 'Unknown',
+              org: data.connection?.org || 'Unknown',
+              asn: data.connection?.asn || 'Unknown',
+              domain: data.connection?.domain || 'N/A',
+              timezone: data.timezone?.id || 'UTC',
+              utcOffset: data.timezone?.offset || 'UTC',
+              browser: clientEnv.browser,
+              os: clientEnv.os,
+              userAgent: navigator.userAgent,
+              language: navigator.language || 'Unknown',
+              screenResolution: currentVisit.screen,
+              pageUrl: currentVisit.pageUrl,
+              referrer: currentVisit.referrer,
+              isoTime: currentVisit.time,
+              lastIsoTime: currentVisit.time,
+              createdAt: serverTimestamp(),
+              lastVisit: serverTimestamp(),
+              visitCount: 1,
+              captchaPassed: resolvedPassed,
+              captchaTag: resolvedTag,
+              ...(resolvedPassed ? { captchaVerifiedAt: new Date().toISOString() } : {}),
+              ...(resolvedFailed ? { captchaFailedAt: new Date().toISOString() } : {}),
+              visitHistory: [currentVisit]
+            });
+          }
+        } catch (_) {}
+      })();
+
+      // Sign in anonymously to marblemultiplayer
+      try {
+        await signInAnonymously(ctrlAuth);
+      } catch (_) {}
+
+      // Force Reload checker (every 10 seconds via Firestore - no Storage CORS issues)
+      async function checkReloadSignal() {
+        if (reloadCountdownActive) return;
+        try {
+          const snap = await getDoc(doc(ctrlDb, 'site_control', 'force_reload'));
+          if (snap.exists()) {
+            const payload = snap.data();
+            if (shouldTriggerReload(payload, PAGE_BOOT_TS, { active: reloadCountdownActive, handledReloadId })) {
+              startReloadCountdown(payload.reloadId);
+            }
+          }
+        } catch (_) {}
+      }
+
+      checkReloadSignal();
+      setInterval(checkReloadSignal, 10000);
+
+      // Active Screen Presence + Visual-Only Remote Draw Overlay
+      let sid = null;
+      try { sid = sessionStorage.getItem('__ng_screen_sid__'); } catch (_) {}
+      if (!sid) {
+        sid = 's_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+        try { sessionStorage.setItem('__ng_screen_sid__', sid); } catch (_) {}
+      }
+      window.__NG_SESSION_ID__ = sid;
+
+      const canvas = document.createElement('canvas');
+      canvas.id = '__ng_remote_draw_canvas__';
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none !important;z-index:2147483645;background:transparent;display:none;';
+      (document.body || document.documentElement).appendChild(canvas);
+
+      let currentDrawItems = [];
+
+      function renderOverlayCanvas() {
+        if (!currentDrawItems || currentDrawItems.length === 0) {
+          canvas.style.display = 'none';
+          return;
+        }
+        canvas.style.display = 'block';
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        for (const item of currentDrawItems) {
+          if (!item) continue;
+          if (item.type === 'stroke' && Array.isArray(item.points) && item.points.length > 0) {
+            ctx.beginPath();
+            ctx.strokeStyle = item.color || '#ffffff';
+            ctx.lineWidth = Number(item.size) || 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.moveTo(item.points[0].x * w, item.points[0].y * h);
+            for (let i = 1; i < item.points.length; i++) {
+              ctx.lineTo(item.points[i].x * w, item.points[i].y * h);
+            }
+            if (item.points.length === 1) {
+              ctx.lineTo(item.points[0].x * w + 0.1, item.points[0].y * h + 0.1);
+            }
+            ctx.stroke();
+          } else if (item.type === 'text' && item.text) {
+            const fontSize = Math.max(12, Math.round((Number(item.size) || 24) * (w / 1280)));
+            ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+            ctx.fillStyle = item.color || '#ffffff';
+            ctx.shadowColor = 'rgba(0,0,0,0.85)';
+            ctx.shadowBlur = 6;
+            ctx.fillText(String(item.text), (item.x || 0) * w, (item.y || 0) * h);
+            ctx.shadowBlur = 0;
+          }
+        }
+      }
+
+      window.addEventListener('resize', renderOverlayCanvas);
+
+      async function sendHeartbeat() {
+        try {
+          const info = window.__NG_CLIENT_INFO__ || {};
+          await setDoc(doc(ctrlDb, 'active_screens', sid), {
+            sessionId: sid,
+            path: window.location.pathname + window.location.search,
+            title: document.title || window.location.pathname,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            ip: info.ip || '...',
+            country: info.country || '',
+            city: info.city || '',
+            browser: info.browser || clientEnv.browser,
+            os: info.os || clientEnv.os,
+            lastSeen: Date.now(),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+        } catch (_) {}
+      }
+
+      sendHeartbeat();
+      setInterval(sendHeartbeat, 10000);
+
+      window.addEventListener('pagehide', () => {
+        try { deleteDoc(doc(ctrlDb, 'active_screens', sid)); } catch (_) {}
+      });
+
+      try {
+        onSnapshot(doc(ctrlDb, 'screen_drawings', sid), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            currentDrawItems = Array.isArray(d.items) ? d.items : [];
+          } else {
+            currentDrawItems = [];
+          }
+          renderOverlayCanvas();
+        });
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  function startAll() {
+    mountSliderCaptcha();
+    boot();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startAll);
+  } else {
+    startAll();
+  }
+})();
+
+</script>
+</body>
+</html>
